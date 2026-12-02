@@ -11,8 +11,17 @@
 #               badatelnu); hleda se vedle tohoto souboru
 #   apuTypes  - typy zaznamu, ktere lze objednat
 #   itemTypes - volitelne: objednat lze jen zaznam, ktery nese aspon jeden
-#               z uvedenych prvku popisu (kody jako v types.yaml). Bez klice
-#               lze objednat kazdy zaznam uvedenych typu.
+#               z uvedenych prvku popisu (kody jako v types.yaml)
+#   rules     - volitelne: pravidla, z nichz musi zaznam splnit aspon jedno.
+#               Pravidlo je splneno, kdyz zaznam nese vsechny prvky popisu
+#               z "exists" a zadny z "notExists" (staci uvest jeden z klicu).
+#               Kazdy kod z itemTypes plati jako dalsi samostatne pravidlo.
+#               Pocitaji se i prvky, ktere se na strance zaznamu nezobrazuji.
+#
+# Bez itemTypes i rules lze objednat kazdy zaznam uvedenych typu.
 script: order-item-info.groovy
 apuTypes: [ARCH_DESC]
 #itemTypes: [STORAGE]
+#rules:
+#  - exists: [STORAGE]
+#    notExists: [DIGITAL]

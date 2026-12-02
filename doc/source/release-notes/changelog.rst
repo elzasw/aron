@@ -17,7 +17,10 @@ Unreleased
   ``application.yml.template`` does, an existing ``application.yml`` has to
   be given the key; the order itself is taken by the deployment's order
   service, which the reverse proxy must publish at ``/api/orders``
-  (:ref:`orders`). **config** **api**
+  (:ref:`orders`). Which records offer "Order" is set in ``order.yaml`` by
+  ``itemTypes`` and by ``rules`` of items a record must and must not carry,
+  the successors of the old portal's ``orderItemTypes`` and ``orderRules``.
+  **config** **api**
 - New: the pager of the search results can skip ten pages back and forward,
   as in the old portal.
 - New: the pager is repeated below the search results, as in the old portal;

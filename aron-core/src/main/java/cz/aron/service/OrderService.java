@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +45,9 @@ import jakarta.annotation.PostConstruct;
  * script: order-item-info.groovy   # resolved next to this file
  * apuTypes: [ARCH_DESC]            # record types that can be ordered
  * itemTypes: [STORAGE]             # optional: only records carrying one of these
+ * rules:                           # optional: or only records one rule matches -
+ *   - exists: [STORAGE]            #   carrying all of these
+ *     notExists: [DIGITAL]         #   and none of these
  * </pre>
  *
  * What an order says about a record - which identifiers, how the storage unit
@@ -54,8 +58,9 @@ import jakarta.annotation.PostConstruct;
  * portal offers no orders.
  * <p>
  * Everything the loader can check, it checks at startup - unknown keys, an
- * unknown record or item type, a missing script, a script that does not
- * compile - because an order is reached by a reader's click.
+ * unknown record or item type, a rule that names nothing, a missing script, a
+ * script that does not compile - because an order is reached by a reader's
+ * click.
  * <p>
  * The script is given {@code id} (the record's uuid), {@code apuRepository},
  * {@code objectMapper} and {@code lang} - the bindings of a citation script -
@@ -67,7 +72,9 @@ public class OrderService {
 
 	private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
-	private static final Set<String> KEYS = Set.of("script", "apuTypes", "itemTypes");
+	private static final Set<String> KEYS = Set.of("script", "apuTypes", "itemTypes", "rules");
+
+	private static final Set<String> RULE_KEYS = Set.of("exists", "notExists");
 
 	private final String configFile;
 
@@ -83,11 +90,24 @@ public class OrderService {
 	private Config config;
 
 	/**
-	 * The order configuration of one deployment. {@code itemTypes} are stored
-	 * item-type codes (with {@code ~}); empty means every record of
-	 * {@code apuTypes} can be ordered.
+	 * The order configuration of one deployment. {@code rules} are alternatives:
+	 * the configured {@code rules} and, each as a rule of its own, the entries of
+	 * {@code itemTypes} - the old portal's two settings, merged the way its UI
+	 * merged them. Empty means every record of {@code apuTypes} can be ordered.
 	 */
-	public record Config(List<ApuType> apuTypes, List<String> itemTypes, String scriptFile, String script) {
+	public record Config(List<ApuType> apuTypes, List<Rule> rules, String scriptFile, String script) {
+	}
+
+	/**
+	 * One way a record qualifies for an order: its description carries an item of
+	 * every {@code exists} type and of no {@code notExists} type. Both are stored
+	 * item-type codes (with {@code ~}).
+	 */
+	public record Rule(List<String> exists, List<String> notExists) {
+
+		public boolean matches(Set<String> types) {
+			return types.containsAll(exists) && notExists.stream().noneMatch(types::contains);
+		}
 	}
 
 	/**
@@ -131,34 +151,43 @@ public class OrderService {
 
 	/**
 	 * Whether the record can be put into an order: orders are on, its type is
-	 * configured, and - where the deployment names item types - its description
-	 * carries one of them. Invisible items count: invisible means "not shown on
-	 * the record's page", not "absent".
+	 * configured, and - where the deployment sets rules - the items of its
+	 * description satisfy one of them. Invisible items count, for presence and
+	 * for absence alike: invisible means "not shown on the record's page", not
+	 * "absent".
 	 */
 	public boolean isOrderable(ApuEntity apu, List<ApuPart> parts) {
 		if (config == null || !config.apuTypes().contains(apu.getType())) {
 			return false;
 		}
-		return config.itemTypes().isEmpty() || carriesOneOf(parts, config.itemTypes());
+		return satisfiesOneOf(config.rules(), parts);
 	}
 
-	private static boolean carriesOneOf(List<ApuPart> parts, List<String> itemTypes) {
+	/**
+	 * Rules are alternatives; none at all means there is nothing to satisfy.
+	 * Package-private so the combinations are covered without a Spring context.
+	 */
+	static boolean satisfiesOneOf(List<Rule> rules, List<ApuPart> parts) {
+		if (rules.isEmpty()) {
+			return true;
+		}
+		Set<String> types = new HashSet<>();
+		collectItemTypes(parts, types);
+		return rules.stream().anyMatch(rule -> rule.matches(types));
+	}
+
+	private static void collectItemTypes(List<ApuPart> parts, Set<String> types) {
 		if (parts == null) {
-			return false;
+			return;
 		}
 		for (ApuPart part : parts) {
 			if (part.getItems() != null) {
 				for (ApuPartItem item : part.getItems()) {
-					if (itemTypes.contains(item.getType())) {
-						return true;
-					}
+					types.add(item.getType());
 				}
 			}
-			if (carriesOneOf(part.getChildParts(), itemTypes)) {
-				return true;
-			}
+			collectItemTypes(part.getChildParts(), types);
 		}
-		return false;
 	}
 
 	/**
@@ -237,8 +266,41 @@ public class OrderService {
 		if (!Files.isRegularFile(script)) {
 			throw new IllegalStateException("order: 'script' names a script that does not exist: " + script);
 		}
-		return new Config(apuTypes(values.get("apuTypes")), itemTypes(values.get("itemTypes"), knownItemType),
-				script.toString(), readScript(script));
+		var rules = new ArrayList<>(rules(values.get("rules"), knownItemType));
+		for (String code : itemTypes("itemTypes", values.get("itemTypes"), knownItemType)) {
+			rules.add(new Rule(List.of(code), List.of()));
+		}
+		return new Config(apuTypes(values.get("apuTypes")), List.copyOf(rules), script.toString(),
+				readScript(script));
+	}
+
+	private static List<Rule> rules(Object value, Predicate<String> knownItemType) {
+		if (value == null) {
+			return List.of();
+		}
+		if (!(value instanceof List<?> values)) {
+			throw new IllegalStateException("order: 'rules' must be a list of rules (exists / notExists)");
+		}
+		var rules = new ArrayList<Rule>();
+		for (Object entry : values) {
+			if (!(entry instanceof Map<?, ?> rule)) {
+				throw new IllegalStateException("order: a rule must carry 'exists' and/or 'notExists': " + entry);
+			}
+			for (Object key : rule.keySet()) {
+				if (!RULE_KEYS.contains(key)) {
+					throw new IllegalStateException(
+							"order: unknown key '" + key + "' in a rule (known keys: exists, notExists)");
+				}
+			}
+			var exists = itemTypes("exists", rule.get("exists"), knownItemType);
+			var notExists = itemTypes("notExists", rule.get("notExists"), knownItemType);
+			// it would match every record and so switch the other rules off unnoticed
+			if (exists.isEmpty() && notExists.isEmpty()) {
+				throw new IllegalStateException("order: a rule names no item type in 'exists' or 'notExists'");
+			}
+			rules.add(new Rule(exists, notExists));
+		}
+		return rules;
 	}
 
 	private static List<ApuType> apuTypes(Object value) {
@@ -257,12 +319,12 @@ public class OrderService {
 		return List.copyOf(types);
 	}
 
-	private static List<String> itemTypes(Object value, Predicate<String> knownItemType) {
+	private static List<String> itemTypes(String key, Object value, Predicate<String> knownItemType) {
 		if (value == null) {
 			return List.of();
 		}
 		if (!(value instanceof List<?> values)) {
-			throw new IllegalStateException("order: 'itemTypes' must be a list of item type codes");
+			throw new IllegalStateException("order: '" + key + "' must be a list of item type codes");
 		}
 		var codes = new ArrayList<String>();
 		for (Object entry : values) {
@@ -270,7 +332,7 @@ public class OrderService {
 			String code = String.valueOf(entry).replace('_', '~');
 			if (!knownItemType.test(code)) {
 				throw new IllegalStateException(
-						"order: 'itemTypes' names an item type types.yaml does not define: '" + entry + "'");
+						"order: '" + key + "' names an item type types.yaml does not define: '" + entry + "'");
 			}
 			codes.add(code);
 		}

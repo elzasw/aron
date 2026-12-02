@@ -540,19 +540,33 @@ Two things take part besides the portal's own pages:
    script: order-item-info.groovy   # resolved next to this file
    apuTypes: [ARCH_DESC]            # record types that can be ordered
    itemTypes: [STORAGE]             # optional
+   rules:                           # optional
+     - exists: [STORAGE]
+       notExists: [DIGITAL]
 
-``apuTypes`` and ``itemTypes`` decide where "Order" is **offered**. With
-``itemTypes`` only a record whose description carries at least one of the
-listed items can be ordered - ``[STORAGE]`` limits orders to records with a
-storage unit; the codes are written as in ``types.yaml``. An item marked
-invisible counts: invisible means "not displayed", not "absent". Without the
-key every record of the listed types can be ordered. Without
+``apuTypes``, ``itemTypes`` and ``rules`` decide where "Order" is
+**offered**. With ``itemTypes`` only a record whose description carries at
+least one of the listed items can be ordered - ``[STORAGE]`` limits orders to
+records with a storage unit; the codes are written as in ``types.yaml``.
+
+``rules`` say the same more precisely, by the items a record carries and the
+items it must not carry. A rule is satisfied by a record that carries **all**
+the items of its ``exists`` and **none** of its ``notExists`` (either key may
+be left out, not both); the rules are alternatives, so one satisfied rule is
+enough. The example offers "Order" on records that have a storage unit and no
+digital copy. Every entry of ``itemTypes`` counts as one more rule of its own,
+so the two keys can be combined.
+
+An item marked invisible counts, as present and as absent alike: invisible
+means "not displayed", not "absent". Without both keys every record of the
+listed types can be ordered. Without
 ``webResources.order`` the portal offers no orders at all, and a basket a
 reader filled earlier is not shown. The shipped ``application.yml.template``
 sets the key, so a deployment that has no order service comments it out.
 
 Everything the portal can check, it checks at **startup**: an unknown key, an
-unknown record or item type, a missing script, a script that does not compile.
+unknown record or item type, a rule that names no item, a missing script, a
+script that does not compile.
 
 The order script
 ----------------
@@ -601,11 +615,15 @@ start from.
 Coming from the old portal
 --------------------------
 
-The old UI was switched with ``showOrders`` and ``orderItemTypes`` in
-``configuration.js`` and asked the old script endpoint for
-``order-item-info.groovy`` in the application's working directory. Both
-settings are now ``order.yaml``, the script belongs beside it, and the
-endpoint that ran a script named in the URL no longer does. An existing script
+The old UI was switched with ``showOrders``, ``orderItemTypes`` and
+``orderRules`` in ``configuration.js`` and asked the old script endpoint for
+``order-item-info.groovy`` in the application's working directory. The
+settings are now ``order.yaml`` - ``orderItemTypes`` is ``itemTypes``,
+``orderRules`` is ``rules`` with the same ``exists`` / ``notExists``, the
+codes written as in ``types.yaml`` - the script belongs beside it, and the
+endpoint that ran a script named in the URL no longer does. The rules are now
+evaluated by the server over the whole description, so an item that is not
+displayed, or sits in a nested part, counts too. An existing script
 keeps working with two changes: an error must be returned as ``error``
 (it always was - but the old UI put such an answer into the basket, the new
 portal refuses it), and the hard-coded reading room some deployments carried
