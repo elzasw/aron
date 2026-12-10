@@ -304,7 +304,16 @@ describe("orders", () => {
     expect(email).toHaveFocus();
 
     await userEvent.type(email, "@example.org");
-    await userEvent.type(within(form).getByRole("textbox", { name: "Reserve for (date)" }), "3. 12.");
+    // the picker offers no past day; one typed in is refused like any other mistake
+    const reserveDate = within(form).getByLabelText("Reservation date");
+    expect(reserveDate).toHaveAttribute("type", "date");
+    await userEvent.type(reserveDate, "2000-01-01");
+    await userEvent.click(within(form).getByRole("button", { name: "Send" }));
+    expect(within(form).getByText("The date must not be in the past.")).toBeVisible();
+    expect(reserveDate).toHaveFocus();
+
+    await userEvent.clear(reserveDate);
+    await userEvent.type(reserveDate, "2099-12-03");
     await userEvent.type(
       within(form).getByRole("textbox", { name: "Message for SOkA Testov" }),
       "Přijdu dopoledne.",
@@ -326,8 +335,8 @@ describe("orders", () => {
       returnUrl: window.location.href,
       archiv: "226101010",
       badatelna: undefined,
-      // the wished date is introduced in Czech: the archive's staff read it
-      popis: "Na kdy rezervovat: 3. 12.\nPřijdu dopoledne.",
+      // the wished date is introduced and written in Czech: the archive's staff read it
+      popis: "Na kdy rezervovat: 3. 12. 2099\nPřijdu dopoledne.",
       polozky: [
         {
           archivalie: {

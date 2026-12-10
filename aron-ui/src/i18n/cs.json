@@ -248,6 +248,7 @@
       "subject": "Předmět zprávy",
       "defaultSubject": "Předběžná rezervace archiválií",
       "reserveDate": "Na kdy rezervovat",
+      "pastDate": "Datum nesmí být v minulosti.",
       "summaryFor": "Obsah košíku – {{addressee}}",
       "messageFor": "Text zprávy pro – {{addressee}}",
       "required": "Povinné pole",

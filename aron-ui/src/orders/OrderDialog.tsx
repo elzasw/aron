@@ -40,6 +40,20 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 const RESERVE_DATE_PREFIX = "Na kdy rezervovat: ";
 
+/** Today as a date input holds it ("2026-12-03"), in the reader's time zone. */
+function todayIso(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** A date input's value as the archive's Czech-reading staff write it: "3. 12. 2026". */
+function czechDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return `${day}. ${month}. ${year}`;
+}
+
 interface Contact {
   name: string;
   email: string;
@@ -294,6 +308,8 @@ export default function OrderDialog({ group, onClose, onRemove, onSent }: Props)
   const [confirming, setConfirming] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const reserveDateRef = useRef<HTMLInputElement>(null);
+  const [today] = useState(todayIso);
   // the confirmation returns the focus here, whichever way it was answered
   const sendRef = useRef<HTMLButtonElement>(null);
   const openedBy = useReturnFocus(confirming, sendRef);
@@ -307,6 +323,9 @@ export default function OrderDialog({ group, onClose, onRemove, onSent }: Props)
       : EMAIL.test(email.trim())
         ? undefined
         : t("orders.form.invalidEmail");
+  // the picker offers no past day, but one can still be typed in; ISO dates compare as text
+  const isPastDate = reserveDate !== "" && reserveDate < today;
+  const reserveDateError = isPastDate ? t("orders.form.pastDate") : undefined;
 
   const send = useMutation({
     mutationFn: submitOrder,
@@ -324,6 +343,8 @@ export default function OrderDialog({ group, onClose, onRemove, onSent }: Props)
       nameRef.current?.focus();
     } else if (emailError) {
       emailRef.current?.focus();
+    } else if (reserveDateError) {
+      reserveDateRef.current?.focus();
     } else {
       if (sendRef.current) {
         openedBy(sendRef.current);
@@ -339,7 +360,7 @@ export default function OrderDialog({ group, onClose, onRemove, onSent }: Props)
       rememberContact(remember ? trimmed : undefined);
     }
     const text = [
-      reserveDate.trim() && RESERVE_DATE_PREFIX + reserveDate.trim(),
+      reserveDate && RESERVE_DATE_PREFIX + czechDate(reserveDate),
       message.trim(),
     ].filter(Boolean);
     const sender = askContact
@@ -421,8 +442,14 @@ export default function OrderDialog({ group, onClose, onRemove, onSent }: Props)
               <Field label={t("orders.form.subject")}>
                 <Input value={subject} onChange={(_event, data) => setSubject(data.value)} />
               </Field>
-              <Field label={t("orders.form.reserveDate")}>
+              <Field
+                label={t("orders.form.reserveDate")}
+                validationMessage={attempted ? reserveDateError : undefined}
+              >
                 <Input
+                  ref={reserveDateRef}
+                  type="date"
+                  min={today}
                   value={reserveDate}
                   onChange={(_event, data) => setReserveDate(data.value)}
                 />
