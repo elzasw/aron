@@ -21,6 +21,10 @@ Unreleased
   ``itemTypes`` and by ``rules`` of items a record must and must not carry,
   the successors of the old portal's ``orderItemTypes`` and ``orderRules``.
   **config** **api**
+- New: ``commitUrl`` in ``order.yaml`` names an address where a sent order is
+  completed in another application; the portal opens it in a new tab with the
+  order number appended (:ref:`orders`). The UI configuration carries it as
+  ``orderCommitUrl``. **config** **api**
 - New: the pager of the search results can skip ten pages back and forward,
   as in the old portal.
 - New: the pager is repeated below the search results, as in the old portal;

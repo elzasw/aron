@@ -3,6 +3,8 @@ package cz.aron.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,7 +50,13 @@ import jakarta.annotation.PostConstruct;
  * rules:                           # optional: or only records one rule matches -
  *   - exists: [STORAGE]            #   carrying all of these
  *     notExists: [DIGITAL]         #   and none of these
+ * commitUrl: https://example.org/order/   # optional: where a reader completes a sent order
  * </pre>
+ *
+ * {@code commitUrl} is only handed on to the client, which opens it with the
+ * number the order service assigned appended - a deployment whose orders are
+ * finished in another application (a login, a payment) names that application
+ * here.
  *
  * What an order says about a record - which identifiers, how the storage unit
  * is named, which institution and reading room it goes to - is an agreement
@@ -59,7 +67,7 @@ import jakarta.annotation.PostConstruct;
  * <p>
  * Everything the loader can check, it checks at startup - unknown keys, an
  * unknown record or item type, a rule that names nothing, a missing script, a
- * script that does not compile - because an order is reached by a reader's
+ * script that does not compile, a commit URL that is no web address - because an order is reached by a reader's
  * click.
  * <p>
  * The script is given {@code id} (the record's uuid), {@code apuRepository},
@@ -72,7 +80,7 @@ public class OrderService {
 
 	private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
-	private static final Set<String> KEYS = Set.of("script", "apuTypes", "itemTypes", "rules");
+	private static final Set<String> KEYS = Set.of("script", "apuTypes", "itemTypes", "rules", "commitUrl");
 
 	private static final Set<String> RULE_KEYS = Set.of("exists", "notExists");
 
@@ -94,8 +102,10 @@ public class OrderService {
 	 * the configured {@code rules} and, each as a rule of its own, the entries of
 	 * {@code itemTypes} - the old portal's two settings, merged the way its UI
 	 * merged them. Empty means every record of {@code apuTypes} can be ordered.
+	 * {@code commitUrl} is {@code null} when a sent order needs no further step.
 	 */
-	public record Config(List<ApuType> apuTypes, List<Rule> rules, String scriptFile, String script) {
+	public record Config(List<ApuType> apuTypes, List<Rule> rules, String scriptFile, String script,
+			String commitUrl) {
 	}
 
 	/**
@@ -147,6 +157,14 @@ public class OrderService {
 	/** Whether this deployment offers orders at all. */
 	public boolean isEnabled() {
 		return config != null;
+	}
+
+	/**
+	 * The address a reader is sent to after an order was taken, to be completed
+	 * with the order's number; {@code null} when the deployment configures none.
+	 */
+	public String getCommitUrl() {
+		return config != null ? config.commitUrl() : null;
 	}
 
 	/**
@@ -271,7 +289,33 @@ public class OrderService {
 			rules.add(new Rule(List.of(code), List.of()));
 		}
 		return new Config(apuTypes(values.get("apuTypes")), List.copyOf(rules), script.toString(),
-				readScript(script));
+				readScript(script), commitUrl(values.get("commitUrl")));
+	}
+
+	/**
+	 * The client appends the order number and opens the result in the reader's
+	 * browser, so only what a browser can open as a web page is accepted - a
+	 * relative address or another scheme would fail there, after the order
+	 * was already sent.
+	 */
+	private static String commitUrl(Object value) {
+		if (value == null || (value instanceof String blank && blank.isBlank())) {
+			return null;
+		}
+		if (value instanceof String text) {
+			String url = text.trim();
+			try {
+				URI uri = new URI(url);
+				if (uri.getHost() != null && ("http".equalsIgnoreCase(uri.getScheme())
+						|| "https".equalsIgnoreCase(uri.getScheme()))) {
+					return url;
+				}
+			} catch (URISyntaxException e) {
+				// reported below, with the value
+			}
+		}
+		throw new IllegalStateException(
+				"order: 'commitUrl' must be an absolute http(s) address: '" + value + "'");
 	}
 
 	private static List<Rule> rules(Object value, Predicate<String> knownItemType) {

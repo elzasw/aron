@@ -28,6 +28,7 @@ import {
   itemName,
 } from "./basket";
 import ConfirmDialog from "./ConfirmDialog";
+import { commitUrlFor } from "./orderApi";
 import OrderDialog from "./OrderDialog";
 import { useOrders } from "./OrdersProvider";
 import { useReturnFocus } from "./useReturnFocus";
@@ -96,11 +97,31 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     color: tokens.colorBrandForegroundLink,
   },
+  status: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: tokens.spacingVerticalXS,
+  },
+  commitLink: {
+    color: tokens.colorBrandForegroundLink,
+    overflowWrap: "anywhere",
+  },
   groupActions: {
     display: "flex",
     justifyContent: "flex-end",
   },
 });
+
+/**
+ * What just happened in the basket. A sent order may have a next step in
+ * another application (`UiConfig.orderCommitUrl`); its address stays with the
+ * message for as long as the message is shown.
+ */
+interface Status {
+  text: string;
+  commitUrl?: string;
+}
 
 /** What is waiting for the reader's yes or no. */
 type Question = { kind: "group"; group: BasketGroup } | { kind: "all" };
@@ -126,7 +147,7 @@ export default function BasketButton() {
   const [open, setOpen] = useState(false);
   const [ordering, setOrdering] = useState<BasketGroup>();
   const [question, setQuestion] = useState<Question>();
-  const [status, setStatus] = useState("");
+  const [status, setStatusState] = useState<Status>({ text: "" });
   const count = orders.items.length;
   // the basket is opened by a button that is not its trigger in Fluent's sense,
   // so the button to return the focus to has to be marked by hand
@@ -144,6 +165,11 @@ export default function BasketButton() {
   }
 
   const groups = groupsOf(orders.items);
+
+  // one message at a time: a new one takes the previous one's link with it
+  function setStatus(text: string, commitUrl?: string): void {
+    setStatusState({ text, commitUrl });
+  }
 
   function answerYes(): void {
     if (question?.kind === "group") {
@@ -188,8 +214,22 @@ export default function BasketButton() {
             <DialogContent className={styles.content}>
               {/* what just happened - an order sent, a group removed - is said
                   here, where the reader is, and reaches a screen reader */}
-              <div role="status" aria-live="polite">
-                {status && <Text weight="semibold">{status}</Text>}
+              <div role="status" aria-live="polite" className={styles.status}>
+                {status.text && <Text weight="semibold">{status.text}</Text>}
+                {/* the tab was already asked for; a browser that refused to open
+                    it says so in its own way at best, so the way on is offered
+                    here too. The one link of the portal that opens a new tab -
+                    the basket may still hold other orders - and it says so. */}
+                {status.commitUrl && (
+                  <a
+                    href={status.commitUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.commitLink}
+                  >
+                    {t("orders.basket.commitLink")}
+                  </a>
+                )}
               </div>
               {count === 0 && <Text>{t("orders.basket.empty")}</Text>}
               {groups.map((group) => (
@@ -286,11 +326,21 @@ export default function BasketButton() {
         <OrderDialog
           group={ordering}
           onClose={() => setOrdering(undefined)}
-          onSent={(sent) => {
+          onSent={(sent, orderNumber) => {
             // the sent records leave the basket; the others wait for their own order
             orders.removeGroup(sent.key);
             setOrdering(undefined);
-            setStatus(t("orders.basket.sent", { addressee: groupLabel(sent) }));
+            const commitUrl = config?.orderCommitUrl
+              ? commitUrlFor(config.orderCommitUrl, orderNumber)
+              : undefined;
+            if (commitUrl) {
+              // noopener: the other application gets no handle on the portal's
+              // tab. The call then answers null whether or not the tab opened,
+              // so a blocked one cannot be told apart - hence the link beside
+              // the message, always.
+              window.open(commitUrl, "_blank", "noopener,noreferrer");
+            }
+            setStatus(t("orders.basket.sent", { addressee: groupLabel(sent) }), commitUrl);
           }}
         />
       )}

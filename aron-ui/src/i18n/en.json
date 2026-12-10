@@ -219,7 +219,8 @@
       "groupRemoved": "The records of {{addressee}} were removed from the basket.",
       "emptied": "The basket was emptied.",
       "itemRemoved": "{{name}} was removed from the basket.",
-      "sent": "The order for {{addressee}} was sent."
+      "sent": "The order for {{addressee}} was sent.",
+      "commitLink": "Continue to complete the order (opens in a new tab)"
     },
     "confirm": {
       "title": "Confirmation",

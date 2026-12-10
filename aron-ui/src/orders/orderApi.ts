@@ -80,3 +80,14 @@ export async function submitOrder(order: OrderRequest): Promise<string> {
   // the number arrives as a JSON string or as plain text, depending on the service's version
   return (await response.text()).trim().replace(/^"(.*)"$/, "$1");
 }
+
+/**
+ * Where the reader completes a sent order: the deployment's commit address
+ * (`UiConfig.orderCommitUrl`) with the order number appended. The number is
+ * encoded - "2026/123" would otherwise add a path segment, and a "&" or "#"
+ * would cut it short - and nothing else is added: the address is configured to
+ * end the way its target needs.
+ */
+export function commitUrlFor(commitUrl: string, orderNumber: string): string {
+  return commitUrl + encodeURIComponent(orderNumber);
+}

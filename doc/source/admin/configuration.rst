@@ -543,6 +543,7 @@ Two things take part besides the portal's own pages:
    rules:                           # optional
      - exists: [STORAGE]
        notExists: [DIGITAL]
+   commitUrl: https://orders.example.org/commit?order=   # optional
 
 ``apuTypes``, ``itemTypes`` and ``rules`` decide where "Order" is
 **offered**. With ``itemTypes`` only a record whose description carries at
@@ -564,9 +565,22 @@ listed types can be ordered. Without
 reader filled earlier is not shown. The shipped ``application.yml.template``
 sets the key, so a deployment that has no order service comments it out.
 
+``commitUrl`` is for a deployment whose orders are **completed in another
+application** - one where the reader signs in, confirms or pays. Once the
+order service has taken an order, the portal opens that address in a new
+browser tab with the order number the service answered appended:
+``https://orders.example.org/commit?order=`` and the number ``2026/123`` give
+``https://orders.example.org/commit?order=2026%2F123``. The number is
+percent-encoded and nothing else is added, so the address has to end the way
+its target expects (``?order=``, ``/``). It must be an absolute ``http`` or
+``https`` address. A browser may block a tab opened this way, so the basket's
+confirmation of the sent order also shows a link to the same address. Every
+order - one per archive and reading room - opens its own tab. Without the key
+a sent order is only confirmed in the basket.
+
 Everything the portal can check, it checks at **startup**: an unknown key, an
 unknown record or item type, a rule that names no item, a missing script, a
-script that does not compile.
+script that does not compile, a ``commitUrl`` that is not a web address.
 
 The order script
 ----------------

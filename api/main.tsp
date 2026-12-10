@@ -167,6 +167,19 @@ model UiConfig {
 	 * which is published beside the portal at `/api/orders`.
 	 */
 	orders?: boolean;
+
+	/**
+	 * Where a reader completes an order the order service has taken - another
+	 * application of the deployment. A client opens, in a new browser tab, this
+	 * address with the order number the service answered appended,
+	 * percent-encoded; nothing else is added, so the address ends the way its
+	 * target needs (`.../order/`, `...?order=`). Always an absolute `http(s)`
+	 * address.
+	 *
+	 * Absent when the deployment configures none, or takes no orders: a sent
+	 * order then needs no further step.
+	 */
+	orderCommitUrl?: string;
 }
 
 /**

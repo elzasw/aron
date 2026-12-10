@@ -91,7 +91,11 @@ class OrderTest extends AbstractTest {
 
 	@Test
 	void theUiConfigurationSaysThatOrdersAreTaken() {
-		assertThat(new UiApi(v1ApiClient()).uiGetConfig(null).getOrders()).isTrue();
+		var config = new UiApi(v1ApiClient()).uiGetConfig(null);
+
+		assertThat(config.getOrders()).isTrue();
+		// the shipped order.yaml names no commit URL: a sent order is finished
+		assertThat(config.getOrderCommitUrl()).isNull();
 	}
 
 	@Test

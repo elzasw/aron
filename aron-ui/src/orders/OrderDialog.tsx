@@ -122,8 +122,11 @@ export interface Props {
 
   onClose: () => void;
 
-  /** The order was accepted; the dialog has nothing more to do. */
-  onSent: (group: BasketGroup) => void;
+  /**
+   * The order was accepted, under the number the order service assigned; the
+   * dialog has nothing more to do.
+   */
+  onSent: (group: BasketGroup, orderNumber: string) => void;
 }
 
 /**
@@ -169,7 +172,7 @@ export default function OrderDialog({ group, onClose, onSent }: Props) {
 
   const send = useMutation({
     mutationFn: submitOrder,
-    onSuccess: () => onSent(group),
+    onSuccess: (orderNumber) => onSent(group, orderNumber),
   });
 
   function submit(event: FormEvent): void {

@@ -228,7 +228,8 @@
       "groupRemoved": "Záznamy byly odebrány z košíku – {{addressee}}.",
       "emptied": "Košík byl vyprázdněn.",
       "itemRemoved": "Záznam {{name}} byl odebrán z košíku.",
-      "sent": "Objednávka byla úspěšně odeslána – {{addressee}}."
+      "sent": "Objednávka byla úspěšně odeslána – {{addressee}}.",
+      "commitLink": "Pokračovat k dokončení objednávky (otevře se v nové záložce)"
     },
     "confirm": {
       "title": "Potvrzení",

@@ -2071,6 +2071,18 @@ components:
             what an order says about one by `Apu.getOrderItem`. Taking the order is
             not part of this API: it is sent to the deployment's order service,
             which is published beside the portal at `/api/orders`.
+        orderCommitUrl:
+          type: string
+          description: |-
+            Where a reader completes an order the order service has taken - another
+            application of the deployment. A client opens, in a new browser tab, this
+            address with the order number the service answered appended,
+            percent-encoded; nothing else is added, so the address ends the way its
+            target needs (`.../order/`, `...?order=`). Always an absolute `http(s)`
+            address.
+
+            Absent when the deployment configures none, or takes no orders: a sent
+            order then needs no further step.
       description: UI configuration of the deployment.
     UnitDateItem:
       type: object

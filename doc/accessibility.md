@@ -249,7 +249,13 @@ record. The form's fields are labelled `Field`s with their purpose declared
 (`autocomplete` name, email, tel - 1.3.5); mistakes are shown after the first
 attempt to send, as text tied to the field (3.3.1), and the first faulty field
 takes the focus; sending is confirmed (3.3.4) and its outcome - sent, refused,
-and why - is announced where the reader is. While an order is on its way the
+and why - is announced where the reader is. Where the deployment names an
+address at which a sent order is completed (`commitUrl`), it is opened in a
+new tab - the one place the portal changes the reader's context on its own
+(3.2.5 is AAA; the order was confirmed just before, and the basket may still
+hold other orders) - and the announcement carries a link to the same address
+whose name says that it opens a new tab, for a browser that blocked the tab
+and for a reader who did not notice it. While an order is on its way the
 buttons stay focusable. The test renders header and record page without the
 frame, so it checks with axe's page-landmark rule off; jsdom gives elements no
 box, so it supplies one (`src/test/layout.ts`) - otherwise nothing in a dialog

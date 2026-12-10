@@ -10,7 +10,7 @@ import { giveElementsABox } from "../test/layout";
 import { renderWithProviders } from "../test/render";
 import { setViewport } from "../test/viewport";
 import { type BasketItem, groupsOf, isBasketItem } from "./basket";
-import { OrderError, type OrderRequest } from "./orderApi";
+import { commitUrlFor, OrderError, type OrderRequest } from "./orderApi";
 
 const RECORD: ApuDetail = {
   uuid: "kronika",
@@ -389,6 +389,89 @@ describe("orders", () => {
     );
   });
 
+  /** Opens the basket of one remembered reader and sends its only order. */
+  async function sendTheOnlyOrder(): Promise<HTMLElement> {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([basketItem("a", "Kronika")]));
+    window.localStorage.setItem(
+      "aron.orderContact",
+      JSON.stringify({ name: "Jan Novák", email: "jan@example.org", phoneNumber: "" }),
+    );
+    const { baseElement } = renderPortal();
+    await userEvent.click(await screen.findByRole("button", { name: "Order basket: 1 record" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Order from SOkA Testov" }));
+    const form = await screen.findByRole("dialog", { name: "Reservation of archival material" });
+    await userEvent.click(within(form).getByRole("button", { name: "Send" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+    );
+    return baseElement as HTMLElement;
+  }
+
+  it("opens the deployment's commit address with the order number once the order is taken", async () => {
+    config = { ...config, orderCommitUrl: "https://orders.example.org/commit?order=" };
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      const page = await sendTheOnlyOrder();
+
+      const basket = await screen.findByRole("dialog", { name: "Order basket" });
+      const status = await within(basket).findByRole("status");
+      await waitFor(() => expect(status).toHaveTextContent("The order for SOkA Testov was sent."));
+      // the number is encoded: its slash must not become a part of the address
+      const target = "https://orders.example.org/commit?order=2026%2F123";
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith(target, "_blank", "noopener,noreferrer");
+      // a browser may refuse a tab asked for after the answer came; the way on
+      // is therefore offered in the page too, and says that it leaves the tab
+      const link = within(status).getByRole("link", {
+        name: "Continue to complete the order (opens in a new tab)",
+      });
+      expect(link).toHaveAttribute("href", target);
+      expect(link).toHaveAttribute("target", "_blank");
+      await expectNoA11yViolations(page, ["region"]);
+
+      // the link belongs to that order's message and goes with it
+      await userEvent.click(within(basket).getByRole("button", { name: "Close" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Order basket" })).not.toBeInTheDocument(),
+      );
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("opens nothing where the deployment configures no commit address", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      await sendTheOnlyOrder();
+      const basket = await screen.findByRole("dialog", { name: "Order basket" });
+      await waitFor(() =>
+        expect(within(basket).getByRole("status")).toHaveTextContent(
+          "The order for SOkA Testov was sent.",
+        ),
+      );
+      expect(open).not.toHaveBeenCalled();
+      expect(within(basket).queryByRole("link", { name: /Continue/ })).not.toBeInTheDocument();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("does not open the commit address for an order the service refused", async () => {
+    config = { ...config, orderCommitUrl: "https://orders.example.org/commit/" };
+    submit = vi.fn(() => Promise.reject(new OrderError("HTTP 500", 500)));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      await sendTheOnlyOrder();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The order could not be sent. Please try again later.",
+      );
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it("says why an order was refused, in the service's words where it has any, and keeps the basket", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify([basketItem("a", "Kronika")]));
     window.localStorage.setItem(
@@ -443,6 +526,17 @@ describe("orders", () => {
     await waitFor(() => expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull());
     expect(await screen.findByRole("dialog", { name: "Order basket" })).toHaveTextContent(
       "The basket is empty.",
+    );
+  });
+});
+
+describe("commitUrlFor", () => {
+  it("appends the encoded order number and nothing else", () => {
+    expect(commitUrlFor("https://o.example.org/order/", "2026/123")).toBe(
+      "https://o.example.org/order/2026%2F123",
+    );
+    expect(commitUrlFor("https://o.example.org/commit?order=", "A&B #1")).toBe(
+      "https://o.example.org/commit?order=A%26B%20%231",
     );
   });
 });

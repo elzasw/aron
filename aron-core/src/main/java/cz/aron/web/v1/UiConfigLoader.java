@@ -181,6 +181,8 @@ public class UiConfigLoader {
 				citationForms);
 		if (orders.isEnabled()) {
 			config.setOrders(Boolean.TRUE);
+			// null leaves the field out: a sent order then needs no further step
+			config.setOrderCommitUrl(orders.getCommitUrl());
 		}
 		if (homePage != null) {
 			// image URLs carry this request's context path, so they are built here
