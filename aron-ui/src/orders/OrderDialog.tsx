@@ -14,13 +14,15 @@ import {
   Text,
   Textarea,
   tokens,
+  useId,
 } from "@fluentui/react-components";
+import { Delete20Regular, Open12Regular } from "@fluentui/react-icons";
 import { useMutation } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { useUiConfig } from "../api/useUiConfig";
-import { type BasketGroup, type BasketItem, groupLabel } from "./basket";
+import { type BasketGroup, type BasketItem, groupLabel, itemName } from "./basket";
 import ConfirmDialog from "./ConfirmDialog";
 import { OrderError, type OrderRequest, submitOrder } from "./orderApi";
 import { useReturnFocus } from "./useReturnFocus";
@@ -75,53 +77,181 @@ function rememberContact(contact: Contact | undefined): void {
   }
 }
 
-/**
- * The ordered records as the reader checks them before sending: one numbered
- * block per record. Shown only - the order carries the items themselves.
- */
-function summaryOf(items: BasketItem[], t: TFunction): string {
-  return items
-    .map(({ archivalie, institution }, index) => {
-      const fund = [t("orders.form.summary.nad", { number: archivalie.cisloNad })];
-      if (archivalie.dilciList != null) {
-        fund.push(t("orders.form.summary.subNumber", { number: archivalie.dilciList }));
-      }
-      if (archivalie.archivniIdentifikator) {
-        fund.push(archivalie.archivniIdentifikator);
-      }
-      const lines = [`--- ${index + 1} ---`];
-      if (archivalie.formNazev) {
-        lines.push(`${archivalie.formNazev} | ${institution.name}`);
-      }
-      lines.push(fund.join(" | "));
-      const description = archivalie.uplnyPopis ?? archivalie.popis;
-      if (description) {
-        lines.push(description);
-      }
-      if (archivalie.url) {
-        lines.push(t("orders.form.summary.link", { url: archivalie.url }));
-      }
-      return lines.join("\n");
-    })
-    .join("\n\n");
-}
-
 const useStyles = makeStyles({
   content: {
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalM,
   },
+  summary: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXS,
+  },
+  // a long basket must not push the message and the buttons far down; scrolled
+  // by keyboard too, as every entry holds a link and a button
+  summaryList: {
+    listStyleType: "none",
+    margin: 0,
+    padding: `0 ${tokens.spacingHorizontalM}`,
+    maxHeight: "18rem",
+    overflowY: "auto",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground2,
+  },
+  summaryName: {
+    color: tokens.colorBrandForegroundLink,
+  },
+  newTabIcon: {
+    verticalAlign: "middle",
+  },
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+    border: 0,
+  },
+  summaryItem: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalS,
+    padding: `${tokens.spacingVerticalS} 0`,
+    ":not(:first-child)": {
+      borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    },
+  },
+  summaryText: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  },
+  summaryDetail: {
+    color: tokens.colorNeutralForeground2,
+  },
   error: {
     color: tokens.colorPaletteRedForeground1,
   },
 });
+
+interface SummaryProps {
+  items: BasketItem[];
+  label: string;
+  onRemove: (item: BasketItem) => void;
+  /** While the order is on its way its records stay as they are. */
+  sending: boolean;
+}
+
+/**
+ * The ordered records as the reader checks them before sending: a list, one
+ * entry per record, each of which can be taken out of the basket. A record's
+ * name opens it in a new tab, so the form being filled in stays as it is.
+ */
+function OrderSummary({ items, label, onRemove, sending }: SummaryProps) {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  const labelId = useId("order-summary");
+  const [removed, setRemoved] = useState("");
+  const removeButtons = useRef(new Map<string, HTMLElement>());
+
+  function remove(item: BasketItem, index: number): void {
+    // this button is about to disappear; the focus goes on to the next record,
+    // or the previous one. Without either the form closes and the basket takes it.
+    const neighbour = items[index + 1] ?? items[index - 1];
+    if (neighbour) {
+      removeButtons.current.get(neighbour.uuid)?.focus();
+    }
+    setRemoved(t("orders.basket.itemRemoved", { name: itemName(item) }));
+    onRemove(item);
+  }
+
+  return (
+    <div className={styles.summary}>
+      <Text id={labelId} weight="semibold">
+        {label}
+      </Text>
+      <ul aria-labelledby={labelId} className={styles.summaryList}>
+        {items.map((item, index) => {
+          const { archivalie } = item;
+          const fund = [t("orders.form.summary.nad", { number: archivalie.cisloNad })];
+          if (archivalie.dilciList != null) {
+            fund.push(t("orders.form.summary.subNumber", { number: archivalie.dilciList }));
+          }
+          if (archivalie.archivniIdentifikator) {
+            fund.push(archivalie.archivniIdentifikator);
+          }
+          return (
+            <li key={item.uuid} className={styles.summaryItem}>
+              <div className={styles.summaryText}>
+                <Text block weight="semibold">
+                  <Link
+                    to={`/apu/${item.uuid}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.summaryName}
+                  >
+                    {archivalie.uplnyPopis ?? itemName(item)}{" "}
+                    <Open12Regular className={styles.newTabIcon} />
+                    <span className={styles.srOnly}>{t("orders.form.summary.opensNewTab")}</span>
+                  </Link>
+                </Text>
+                {archivalie.formNazev && (
+                  <Text block size={200} className={styles.summaryDetail}>
+                    {archivalie.formNazev}
+                  </Text>
+                )}
+                <Text block size={200} className={styles.summaryDetail}>
+                  {fund.join(" · ")}
+                </Text>
+                <Text block size={200} className={styles.summaryDetail}>
+                  {t("orders.form.summary.accessType", {
+                    type: t(`orders.accessType.${item.accessType}`),
+                  })}
+                </Text>
+              </div>
+              <Button
+                ref={(button) => {
+                  if (button) {
+                    removeButtons.current.set(item.uuid, button);
+                  } else {
+                    removeButtons.current.delete(item.uuid);
+                  }
+                }}
+                appearance="subtle"
+                size="small"
+                icon={<Delete20Regular />}
+                aria-label={t("orders.removeFor", { name: itemName(item) })}
+                disabledFocusable={sending}
+                onClick={() => remove(item, index)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {/* present from the start, so that a removal is announced */}
+      <div role="status" aria-live="polite">
+        {removed && <Text size={200}>{removed}</Text>}
+      </div>
+    </div>
+  );
+}
 
 export interface Props {
   /** The items of one order: one archive, one reading room. */
   group: BasketGroup;
 
   onClose: () => void;
+
+  /**
+   * The reader took a record out of the basket in the form. The group comes
+   * back without it; taking the last one out leaves nothing to order, so the
+   * form is then closed by its owner.
+   */
+  onRemove: (item: BasketItem) => void;
 
   /**
    * The order was accepted, under the number the order service assigned; the
@@ -146,7 +276,7 @@ export interface Props {
  * reaches people, and cannot be called back from here. Every failure is said
  * in the dialog, in the service's own words where it has any.
  */
-export default function OrderDialog({ group, onClose, onSent }: Props) {
+export default function OrderDialog({ group, onClose, onRemove, onSent }: Props) {
   const { t } = useTranslation();
   const styles = useStyles();
   const { data: config } = useUiConfig();
@@ -297,9 +427,12 @@ export default function OrderDialog({ group, onClose, onSent }: Props) {
                   onChange={(_event, data) => setReserveDate(data.value)}
                 />
               </Field>
-              <Field label={t("orders.form.summaryFor", { addressee })}>
-                <Textarea readOnly rows={6} value={summaryOf(group.items, t)} />
-              </Field>
+              <OrderSummary
+                items={group.items}
+                label={t("orders.form.summaryFor", { addressee })}
+                onRemove={onRemove}
+                sending={send.isPending}
+              />
               <Field label={t("orders.form.messageFor", { addressee })}>
                 <Textarea
                   rows={4}

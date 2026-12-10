@@ -165,6 +165,9 @@ export default function BasketButton() {
   }
 
   const groups = groupsOf(orders.items);
+  // the form's records can be taken out in it, so it is given the group as it
+  // is now; one gone altogether (another tab sent or emptied it) stays as it was
+  const orderingGroup = ordering && (groups.find((group) => group.key === ordering.key) ?? ordering);
 
   // one message at a time: a new one takes the previous one's link with it
   function setStatus(text: string, commitUrl?: string): void {
@@ -218,8 +221,8 @@ export default function BasketButton() {
                 {status.text && <Text weight="semibold">{status.text}</Text>}
                 {/* the tab was already asked for; a browser that refused to open
                     it says so in its own way at best, so the way on is offered
-                    here too. The one link of the portal that opens a new tab -
-                    the basket may still hold other orders - and it says so. */}
+                    here too. It opens a new tab - the basket may still hold
+                    other orders - and says so. */}
                 {status.commitUrl && (
                   <a
                     href={status.commitUrl}
@@ -322,10 +325,18 @@ export default function BasketButton() {
         </DialogSurface>
       </Dialog>
       )}
-      {ordering && (
+      {orderingGroup && (
         <OrderDialog
-          group={ordering}
+          group={orderingGroup}
           onClose={() => setOrdering(undefined)}
+          onRemove={(item) => {
+            const wasLast = orderingGroup.items.length === 1;
+            orders.remove(item.uuid);
+            setStatus(t("orders.basket.itemRemoved", { name: itemName(item) }));
+            if (wasLast) {
+              setOrdering(undefined);
+            }
+          }}
           onSent={(sent, orderNumber) => {
             // the sent records leave the basket; the others wait for their own order
             orders.removeGroup(sent.key);

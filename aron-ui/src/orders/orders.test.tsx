@@ -274,10 +274,18 @@ describe("orders", () => {
     await expectNoA11yViolations(baseElement as HTMLElement, ["region"]);
 
     // the reader checks what they order before sending it
-    expect(within(form).getByRole("textbox", { name: "Basket contents – SOkA Testov" })).toHaveValue(
-      "--- 1 ---\nNAD number: 4711 | inv. č. 3\nFarní úřad Testov / Kronika obce Testov\n" +
-        "Direct link: http://localhost/apu/a",
+    const summary = within(form).getByRole("list", { name: "Basket contents – SOkA Testov" });
+    const entries = within(summary).getAllByRole("listitem");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toHaveTextContent(
+      "NAD number: 4711 · inv. č. 3" + "Access: Reproduction and replica",
     );
+    // the record opens beside the form, which keeps what was filled in
+    const record = within(entries[0]).getByRole("link", {
+      name: "Farní úřad Testov / Kronika obce Testov (opens in a new tab)",
+    });
+    expect(record).toHaveAttribute("href", "/apu/a");
+    expect(record).toHaveAttribute("target", "_blank");
 
     // mistakes are said once the reader tried to send, and the first one takes the focus
     expect(within(form).queryByText("This field is required.")).not.toBeInTheDocument();
@@ -343,6 +351,43 @@ describe("orders", () => {
     expect(within(basket).getByRole("button", { name: "Close" })).toHaveFocus();
     // the reader did not ask for the contact to be remembered
     expect(window.localStorage.getItem("aron.orderContact")).toBeNull();
+  });
+
+  it("lets the reader take records out of the basket in the order form", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([basketItem("a", "Kronika"), basketItem("b", "Matrika")]),
+    );
+    const { baseElement } = renderPortal();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Order basket: 2 records" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Order from SOkA Testov" }));
+    const form = await screen.findByRole("dialog", { name: "Reservation of archival material" });
+    const summary = within(form).getByRole("list", { name: "Basket contents – SOkA Testov" });
+    expect(within(summary).getAllByRole("listitem")).toHaveLength(2);
+
+    await userEvent.click(within(summary).getByRole("button", { name: "Remove from order: Kronika" }));
+    await waitFor(() => expect(within(summary).getAllByRole("listitem")).toHaveLength(1));
+    expect(stored().map((item) => item.uuid)).toEqual(["b"]);
+    // the button went with its record; the focus moves on to the next one
+    expect(within(summary).getByRole("button", { name: "Remove from order: Matrika" })).toHaveFocus();
+    expect(within(form).getByRole("status")).toHaveTextContent("Kronika was removed from the basket.");
+    await expectNoA11yViolations(baseElement as HTMLElement, ["region"]);
+
+    // the last record taken out leaves nothing to order: the form closes
+    await userEvent.click(within(summary).getByRole("button", { name: "Remove from order: Matrika" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Reservation of archival material" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(submit).not.toHaveBeenCalled();
+    const basket = await screen.findByRole("dialog", { name: "Order basket" });
+    expect(within(basket).getByRole("status")).toHaveTextContent(
+      "Matrika was removed from the basket.",
+    );
+    expect(basket).toHaveTextContent("The basket is empty.");
+    expect(within(basket).getByRole("button", { name: "Close" })).toHaveFocus();
   });
 
   it("remembers the contact when asked to, and an emptied basket still reports the sent order", async () => {

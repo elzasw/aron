@@ -250,7 +250,8 @@
       "summary": {
         "nad": "NAD number: {{number}}",
         "subNumber": "Sub-number: {{number}}",
-        "link": "Direct link: {{url}}"
+        "accessType": "Access: {{type}}",
+        "opensNewTab": "(opens in a new tab)"
       }
     }
   },

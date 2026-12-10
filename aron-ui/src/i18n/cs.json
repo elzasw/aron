@@ -259,7 +259,8 @@
       "summary": {
         "nad": "Číslo listu NAD: {{number}}",
         "subNumber": "Dílčí list: {{number}}",
-        "link": "Přímý odkaz: {{url}}"
+        "accessType": "Způsob zpřístupnění: {{type}}",
+        "opensNewTab": "(otevře se v nové záložce)"
       }
     }
   },
