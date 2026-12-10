@@ -575,8 +575,10 @@ percent-encoded and nothing else is added, so the address has to end the way
 its target expects (``?order=``, ``/``). It must be an absolute ``http`` or
 ``https`` address. A browser may block a tab opened this way, so the basket's
 confirmation of the sent order also shows a link to the same address. Every
-order - one per archive and reading room - opens its own tab. Without the key
-a sent order is only confirmed in the basket.
+order - one per archive and reading room - opens its own tab. The reader
+says who they are in that application, so with the key the order form asks
+for no name, e-mail or phone and the order is sent without them. Without the
+key a sent order is only confirmed in the basket.
 
 Everything the portal can check, it checks at **startup**: an unknown key, an
 unknown record or item type, a rule that names no item, a missing script, a

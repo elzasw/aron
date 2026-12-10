@@ -19,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useUiConfig } from "../api/useUiConfig";
 import { type BasketGroup, type BasketItem, groupLabel } from "./basket";
 import ConfirmDialog from "./ConfirmDialog";
 import { OrderError, type OrderRequest, submitOrder } from "./orderApi";
@@ -135,6 +136,10 @@ export interface Props {
  * deployment's order service (`orderApi.ts`), which mails it to the reading
  * room or hands it to the archive's own system.
  *
+ * Where the deployment completes its orders in another application
+ * (`UiConfig.orderCommitUrl`), the reader says there who they are, so the form
+ * asks for no name, e-mail or phone and leaves a remembered contact as it is.
+ *
  * Mistakes are shown once the reader has tried to send - a form that reddens
  * while it is being filled in reads as a reproach - and the first faulty field
  * then takes the focus. Sending is confirmed, as in the old portal: an order
@@ -144,6 +149,8 @@ export interface Props {
 export default function OrderDialog({ group, onClose, onSent }: Props) {
   const { t } = useTranslation();
   const styles = useStyles();
+  const { data: config } = useUiConfig();
+  const askContact = !config?.orderCommitUrl;
   const [contact] = useState(storedContact);
   const [name, setName] = useState(contact?.name ?? "");
   const [email, setEmail] = useState(contact?.email ?? "");
@@ -162,9 +169,10 @@ export default function OrderDialog({ group, onClose, onSent }: Props) {
   const openedBy = useReturnFocus(confirming, sendRef);
   const addressee = groupLabel(group);
 
-  const nameError = name.trim() === "" ? t("orders.form.required") : undefined;
-  const emailError =
-    email.trim() === ""
+  const nameError = askContact && name.trim() === "" ? t("orders.form.required") : undefined;
+  const emailError = !askContact
+    ? undefined
+    : email.trim() === ""
       ? t("orders.form.required")
       : EMAIL.test(email.trim())
         ? undefined
@@ -197,15 +205,18 @@ export default function OrderDialog({ group, onClose, onSent }: Props) {
   function sendOrder(): void {
     setConfirming(false);
     const trimmed = { name: name.trim(), email: email.trim(), phoneNumber: phoneNumber.trim() };
-    rememberContact(remember ? trimmed : undefined);
+    if (askContact) {
+      rememberContact(remember ? trimmed : undefined);
+    }
     const text = [
       reserveDate.trim() && RESERVE_DATE_PREFIX + reserveDate.trim(),
       message.trim(),
     ].filter(Boolean);
+    const sender = askContact
+      ? { name: trimmed.name, email: trimmed.email, phoneNumber: trimmed.phoneNumber || undefined }
+      : {};
     const order: OrderRequest = {
-      name: trimmed.name,
-      email: trimmed.email,
-      phoneNumber: trimmed.phoneNumber || undefined,
+      ...sender,
       subjects: [subject.trim()],
       returnUrl: window.location.href,
       archiv: group.institution.code,
@@ -235,44 +246,48 @@ export default function OrderDialog({ group, onClose, onSent }: Props) {
           <DialogBody>
             <DialogTitle>{t("orders.form.title")}</DialogTitle>
             <DialogContent className={styles.content}>
-              <Field
-                label={t("orders.form.name")}
-                required
-                validationMessage={attempted ? nameError : undefined}
-              >
-                <Input
-                  ref={nameRef}
-                  value={name}
-                  autoComplete="name"
-                  onChange={(_event, data) => setName(data.value)}
-                />
-              </Field>
-              <Field
-                label={t("orders.form.email")}
-                required
-                validationMessage={attempted ? emailError : undefined}
-              >
-                <Input
-                  ref={emailRef}
-                  type="email"
-                  value={email}
-                  autoComplete="email"
-                  onChange={(_event, data) => setEmail(data.value)}
-                />
-              </Field>
-              <Field label={t("orders.form.phone")}>
-                <Input
-                  type="tel"
-                  value={phoneNumber}
-                  autoComplete="tel"
-                  onChange={(_event, data) => setPhoneNumber(data.value)}
-                />
-              </Field>
-              <Checkbox
-                label={t("orders.form.remember")}
-                checked={remember}
-                onChange={(_event, data) => setRemember(data.checked === true)}
-              />
+              {askContact && (
+                <>
+                  <Field
+                    label={t("orders.form.name")}
+                    required
+                    validationMessage={attempted ? nameError : undefined}
+                  >
+                    <Input
+                      ref={nameRef}
+                      value={name}
+                      autoComplete="name"
+                      onChange={(_event, data) => setName(data.value)}
+                    />
+                  </Field>
+                  <Field
+                    label={t("orders.form.email")}
+                    required
+                    validationMessage={attempted ? emailError : undefined}
+                  >
+                    <Input
+                      ref={emailRef}
+                      type="email"
+                      value={email}
+                      autoComplete="email"
+                      onChange={(_event, data) => setEmail(data.value)}
+                    />
+                  </Field>
+                  <Field label={t("orders.form.phone")}>
+                    <Input
+                      type="tel"
+                      value={phoneNumber}
+                      autoComplete="tel"
+                      onChange={(_event, data) => setPhoneNumber(data.value)}
+                    />
+                  </Field>
+                  <Checkbox
+                    label={t("orders.form.remember")}
+                    checked={remember}
+                    onChange={(_event, data) => setRemember(data.checked === true)}
+                  />
+                </>
+              )}
               <Field label={t("orders.form.subject")}>
                 <Input value={subject} onChange={(_event, data) => setSubject(data.value)} />
               </Field>

@@ -22,7 +22,9 @@
 #               otevre v nove zalozce a pripoji k ni cislo objednavky, ktere
 #               vratila objednavkova sluzba (zakodovane pro URL) - adresa
 #               tedy konci tak, jak cil potrebuje ("/" nebo "?order=").
-#               Musi byt absolutni adresa http(s).
+#               Musi byt absolutni adresa http(s). Formular objednavky se
+#               pak nepta na jmeno, e-mail ani telefon - ctenar je zada
+#               v teto aplikaci.
 #
 # Bez itemTypes i rules lze objednat kazdy zaznam uvedenych typu.
 script: order-item-info.groovy

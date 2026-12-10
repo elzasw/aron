@@ -439,6 +439,43 @@ describe("orders", () => {
     }
   });
 
+  it("asks for no contact where the order is completed at the commit address", async () => {
+    config = { ...config, orderCommitUrl: "https://orders.example.org/commit?order=" };
+    const remembered = JSON.stringify({ name: "Jan Novák", email: "", phoneNumber: "" });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([basketItem("a", "Kronika")]));
+    window.localStorage.setItem("aron.orderContact", remembered);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      const { baseElement } = renderPortal();
+      await userEvent.click(await screen.findByRole("button", { name: "Order basket: 1 record" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Order from SOkA Testov" }));
+      const form = await screen.findByRole("dialog", { name: "Reservation of archival material" });
+
+      expect(within(form).queryByRole("textbox", { name: /Your name/ })).not.toBeInTheDocument();
+      expect(within(form).queryByRole("textbox", { name: /Your e-mail/ })).not.toBeInTheDocument();
+      expect(within(form).queryByRole("textbox", { name: "Phone number" })).not.toBeInTheDocument();
+      expect(within(form).queryByRole("checkbox")).not.toBeInTheDocument();
+      await expectNoA11yViolations(baseElement as HTMLElement, ["region"]);
+
+      // an incomplete remembered contact does not stop the order
+      await userEvent.click(within(form).getByRole("button", { name: "Send" }));
+      await userEvent.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      );
+
+      await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+      const order = vi.mocked(submit).mock.calls[0][0];
+      expect(order).not.toHaveProperty("name");
+      expect(order).not.toHaveProperty("email");
+      expect(order).not.toHaveProperty("phoneNumber");
+      expect(order).toMatchObject({ archiv: "226101010" });
+      expect(window.localStorage.getItem("aron.orderContact")).toBe(remembered);
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it("opens nothing where the deployment configures no commit address", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     try {

@@ -10,8 +10,12 @@ import type { AccessType } from "./basket";
  * are that contract's (`NepripojenaObjednavka`), property names included.
  */
 export interface OrderRequest {
-  name: string;
-  email: string;
+  /**
+   * Name, e-mail and phone are absent where the order is completed in another
+   * application (`UiConfig.orderCommitUrl`), which learns there who orders.
+   */
+  name?: string;
+  email?: string;
   phoneNumber?: string;
   /** The first entry is the subject of the mail the order becomes. */
   subjects: string[];
