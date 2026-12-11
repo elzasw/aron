@@ -79,6 +79,17 @@ window.matchMedia = (query: string): MediaQueryList => {
   } as MediaQueryList;
 };
 
+// jsdom has no layout, so nothing in it ever changes size: an observer that is
+// never notified is exactly what a browser's would be. A test about resizing
+// brings an observer it can trigger.
+if (globalThis.ResizeObserver === undefined) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // i18next is a module-level singleton, so a test that switches language leaves
 // the next one in it. Every test starts in the source language; a test about
 // switching says so by switching itself.

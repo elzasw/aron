@@ -1,6 +1,6 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApuType, type ApuDetail, type UiConfig } from "../api/generated";
 import ApuPage from "../pages/ApuPage";
 import { expectNoA11yViolations } from "../test/a11y";
@@ -56,8 +56,38 @@ function renderAt(path: string) {
 }
 
 const trail = () => screen.getByRole("navigation", { name: "Breadcrumb" });
+const trailLinks = () => within(trail()).getAllByRole("link").map((link) => link.textContent);
+
+/** Pixels per character in the stand-in layout below. */
+const CHARACTER = 8;
+
+/**
+ * jsdom has no layout, so the strip gets a stand-in: every character is
+ * {@link CHARACTER} pixels wide and nothing is ever clipped - the trail is
+ * crowded exactly when its text is wider than the strip.
+ */
+function stripWidth(width: number) {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return this.tagName === "OL" ? width : (this.textContent ?? "").length * CHARACTER;
+  });
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+    return (this.textContent ?? "").length * CHARACTER;
+  });
+}
+
+async function hiddenLevels() {
+  fireEvent.click(within(trail()).getByRole("button", { name: "Show hidden levels" }));
+  const menu = await screen.findByRole("menu");
+  return within(menu)
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent);
+}
 
 describe("Breadcrumbs", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("names the section the reader is in", () => {
     renderAt("/fund");
     expect(within(trail()).getByRole("link", { name: "Home" })).toBeInTheDocument();
@@ -65,26 +95,76 @@ describe("Breadcrumbs", () => {
   });
 
   // one location, one trail: the record's place in the archival description
-  // continues the strip instead of repeating it inside the page; only the last
-  // levels stay inline, the rest collapse into the "⋯" menu (the trail must
-  // hold one line however deep the description is)
-  it("continues into the record's place, collapsing the middle levels", async () => {
+  // continues the strip instead of repeating it inside the page
+  it("shows the whole place of the record when the strip holds it", async () => {
+    stripWidth(1000);
     renderAt("/apu/record");
     await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
 
     expect(screen.getAllByRole("navigation", { name: "Breadcrumb" })).toHaveLength(1);
-    expect(within(trail()).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(trailLinks()).toEqual([
       "Home",
+      "Archival records",
+      "Archive of the town of Pardubice",
       "III. Files",
     ]);
     expect(within(trail()).getByText(RECORD_NAME)).toHaveAttribute("aria-current", "page");
+    expect(within(trail()).queryByRole("button")).not.toBeInTheDocument();
+  });
 
-    // the hidden levels stay one click away, in the trail's own menu
-    fireEvent.click(within(trail()).getByRole("button", { name: "Show hidden levels" }));
-    const menu = await screen.findByRole("menu");
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+  // the trail holds one line however deep the description is: the levels
+  // furthest from the reader fold into the "⋯" menu first, one click away
+  it("folds the furthest levels into a menu when the strip is narrower", async () => {
+    stripWidth(600);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+
+    expect(trailLinks()).toEqual(["Home", "III. Files"]);
+    expect(within(trail()).getByText(RECORD_NAME)).toBeInTheDocument();
+    expect(await hiddenLevels()).toEqual(["Archival records", "Archive of the town of Pardubice"]);
+  });
+
+  // where the reader stands matters most: the parent goes before the current
+  // page gives up any of its width
+  it("keeps the current page whole before any of its ancestors", async () => {
+    stripWidth(450);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+
+    expect(trailLinks()).toEqual(["Home"]);
+    expect(within(trail()).getByText(RECORD_NAME)).toHaveAttribute("aria-current", "page");
+    expect(await hiddenLevels()).toEqual([
       "Archival records",
       "Archive of the town of Pardubice",
+      "III. Files",
+    ]);
+  });
+
+  it("brings folded levels back when the strip widens", async () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    stripWidth(450);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+    expect(trailLinks()).toEqual(["Home"]);
+
+    stripWidth(1000);
+    act(() => observers.forEach((notify) => notify([], {} as ResizeObserver)));
+
+    expect(trailLinks()).toEqual([
+      "Home",
+      "Archival records",
+      "Archive of the town of Pardubice",
+      "III. Files",
     ]);
   });
 
