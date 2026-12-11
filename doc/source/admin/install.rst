@@ -127,3 +127,16 @@ Proxy rules for a public deployment:
 - Limit the requests for digital objects. The portal applies no limits of its
   own, so one client downloading in bulk can crowd out the readers;
   :doc:`bulk-downloading` describes the possibilities.
+- Serve the portal over **HTTPS**. Browsers give some features only to a
+  secure page; copying a citation to the clipboard is one of them, and over
+  plain HTTP its button only reports a failure.
+
+Embedding in a frame
+====================
+
+A host site that shows the portal in an ``<iframe>`` must allow it to write to
+the clipboard, otherwise the browser refuses to copy a citation:
+
+.. code-block:: html
+
+   <iframe src="https://archive.example.org/" allow="clipboard-write"></iframe>
