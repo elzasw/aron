@@ -243,10 +243,15 @@ sighted reader which is which, and the server's label ("Fund",
 On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
 is dragged: the page shows one view at a time - the description, or the scan
 filling the screen above the bar - picked in a tab list ("Record views") in a
-bar fixed at the bottom. The tree opens from the same bar as a drawer, a
-modal dialog (focus kept inside, Escape or a tap beside it closes it, and so
-does its own "Close" button), which closes by itself once a record is picked;
-the button that opens it says so (`aria-haspopup="dialog"`, `aria-expanded`).
+bar fixed at the bottom. The tree opens from the same bar as a drawer filling
+the screen above it but a narrow margin. The drawer is a dialog that is not
+modal, so that the bar stays in reach: focus moves into it as it opens but is
+not held there, and the page beside it is dimmed rather than hidden from
+assistive technology. The button that opened it says so (`aria-haspopup="dialog"`,
+`aria-expanded`) and becomes its Close button, its name changing with its
+visible label ("Close the archival description tree"). Escape closes it too, so
+does a tap on the dimmed page, and it closes by itself once a record or a
+view is picked.
 The description keeps where the reader was in it while they look at the scan.
 
 **Home page entry points and footer band** (added with the feature, same

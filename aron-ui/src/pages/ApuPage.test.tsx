@@ -560,7 +560,7 @@ describe("ApuPage on a phone", () => {
     expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("closes the tree's sidebar with Esc, or a button for a screen reader", async () => {
+  it("closes the tree's sidebar from the bar, where its button turns into Close, or with Esc", async () => {
     detailByUuid.first = FIRST_UNIT;
     renderRecord("first");
     await screen.findByRole("heading", { level: 1, name: "Listina 1" });
@@ -569,11 +569,12 @@ describe("ApuPage on a phone", () => {
     const treeButton = screen.getByRole("button", { name: "Tree" });
 
     fireEvent.click(treeButton);
-    const sidebar = await screen.findByRole("dialog", { name: "Archival description tree" });
-    fireEvent.click(
-      within(sidebar).getByRole("button", { name: "Close the archival description tree" }),
-    );
+    await screen.findByRole("dialog", { name: "Archival description tree" });
+    expect(treeButton).toHaveAccessibleName("Close the archival description tree");
+    expect(treeButton).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(treeButton);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(treeButton).toHaveAccessibleName("Tree");
 
     fireEvent.click(treeButton);
     const reopened = await screen.findByRole("dialog", { name: "Archival description tree" });

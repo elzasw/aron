@@ -1,7 +1,9 @@
 import {
   Button,
+  createPresenceComponent,
   makeStyles,
   mergeClasses,
+  motionTokens,
   OverlayDrawer,
   Spinner,
   Tab,
@@ -12,7 +14,7 @@ import {
 } from "@fluentui/react-components";
 import {
   Branch20Regular,
-  Dismiss20Regular,
+  Dismiss24Regular,
   Branch24Regular,
   Image24Regular,
   PanelLeftContractRegular,
@@ -93,6 +95,12 @@ const MOBILE_BAR_HEIGHT = 56;
 
 /** What a phone shows of a record, one at a time. */
 type MobileView = "description" | "scan";
+
+/** The page dimming under the tree's sidebar, at the sidebar's pace. */
+const ScrimFade = createPresenceComponent({
+  enter: { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: motionTokens.durationGentle },
+  exit: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: motionTokens.durationGentle },
+});
 
 const useStyles = makeStyles({
   // Two panes filling the frame, each scrolling on its own (the old portal's
@@ -194,31 +202,33 @@ const useStyles = makeStyles({
   mobileTreeIcon: {
     margin: 0,
   },
-  // the tree fills the sidebar, scrolling inside it; a narrow phone keeps a
-  // strip of the view beside it, which closes it when touched
+  // the tree fills the sidebar, scrolling inside it, and the sidebar the
+  // screen above the bar but a narrow margin, a bubble over the page: a phone
+  // has no width to spare beside the tree's names
   treeDrawer: {
     display: "flex",
     flexDirection: "column",
     alignItems: "stretch",
-    maxWidth: "85vw",
+    // Fluent's own width variable, which its slide-in motion also reads
+    "--fui-Drawer--size": `calc(100vw - 2 * ${tokens.spacingHorizontalS})`,
+    top: tokens.spacingHorizontalS,
+    bottom: `calc(${MOBILE_BAR_HEIGHT}px + ${tokens.spacingHorizontalS})`,
+    left: tokens.spacingHorizontalS,
+    borderRadius: tokens.borderRadiusXLarge,
+    zIndex: 10,
   },
-  // for a screen reader, which cannot always reach the strip beside the
-  // sidebar: out of sight until focused
-  treeDrawerClose: {
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-    ":focus": {
-      position: "static",
-      width: "auto",
-      height: "auto",
-      overflow: "visible",
-      clipPath: "none",
-      margin: tokens.spacingVerticalS,
-    },
+  // the page dimmed under the sidebar, the bar left clear; a tap on it closes
+  // the sidebar
+  treeScrim: {
+    position: "fixed",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: `${MOBILE_BAR_HEIGHT}px`,
+    zIndex: 9,
+    backgroundColor: tokens.colorBackgroundOverlay,
+    // a finger dragging on it would scroll the page underneath
+    touchAction: "none",
   },
   // Fluent lays a tab out as a grid, icon beside label: here one column
   mobileTab: {
@@ -531,6 +541,7 @@ export default function ApuPage() {
       setDescriptionScroll(window.scrollY);
     }
     setMobileView(view);
+    setTreeDrawerOpen(false);
   };
   // the scan's frame is one screen tall, so the document's scroll is lost on
   // the way there. Back in the description it scrolls to where it was, once
@@ -669,24 +680,30 @@ export default function ApuPage() {
       }
     >
       {hasTree && mobileBar && (
-        <OverlayDrawer
-          aria-label={t("apu.tree")}
-          size="small"
-          className={styles.treeDrawer}
-          open={treeDrawerOpen}
-          onOpenChange={(_, drawer) => setTreeDrawerOpen(drawer.open)}
-        >
-          {/* closed by a tap beside it or Esc */}
-          <ApuTree treePath={data.treePath} currentUuid={data.uuid} />
-          <Button
-            appearance="subtle"
-            icon={<Dismiss20Regular />}
-            className={styles.treeDrawerClose}
-            onClick={() => setTreeDrawerOpen(false)}
+        <>
+          <ScrimFade visible={treeDrawerOpen} unmountOnExit>
+            <div
+              aria-hidden="true"
+              className={styles.treeScrim}
+              onClick={() => setTreeDrawerOpen(false)}
+            />
+          </ScrimFade>
+          {/* not modal: the bar below stays in reach, its tree button the
+              sidebar's Close button; the page beside it is dimmed instead */}
+          <OverlayDrawer
+            aria-label={t("apu.tree")}
+            modalType="non-modal"
+            size="full"
+            // Fluent paces a drawer by its size, a full-screen one at half a
+            // second; this one moves at a small drawer's pace
+            surfaceMotion={{ children: (Motion, motion) => <Motion {...motion} size="small" /> }}
+            className={styles.treeDrawer}
+            open={treeDrawerOpen}
+            onOpenChange={(_, drawer) => setTreeDrawerOpen(drawer.open)}
           >
-            {t("apu.closeTree")}
-          </Button>
-        </OverlayDrawer>
+            <ApuTree treePath={data.treePath} currentUuid={data.uuid} />
+          </OverlayDrawer>
+        </>
       )}
       {hasTree && !mobileBar && (
         <>
@@ -762,17 +779,22 @@ export default function ApuPage() {
       </div>
       {mobileBar && (
         <div className={styles.mobileBar}>
-          {/* the tree is no view: it opens over the one shown */}
+          {/* the tree is no view: it opens over the one shown, and the same
+              button closes it again */}
           {hasTree && (
             <Button
               appearance="transparent"
-              icon={{ children: <Branch24Regular />, className: styles.mobileTreeIcon }}
+              icon={{
+                children: treeDrawerOpen ? <Dismiss24Regular /> : <Branch24Regular />,
+                className: styles.mobileTreeIcon,
+              }}
               className={styles.mobileTreeButton}
               aria-haspopup="dialog"
               aria-expanded={treeDrawerOpen}
-              onClick={() => setTreeDrawerOpen(true)}
+              aria-label={treeDrawerOpen ? t("apu.closeTree") : undefined}
+              onClick={() => setTreeDrawerOpen(!treeDrawerOpen)}
             >
-              {t("apu.viewTree")}
+              {treeDrawerOpen ? t("apu.viewTreeClose") : t("apu.viewTree")}
             </Button>
           )}
           <TabList

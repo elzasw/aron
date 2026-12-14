@@ -130,6 +130,7 @@
     "views": "Zobrazení záznamu",
     "closeTree": "Zavřít strom archivního popisu",
     "viewTree": "Strom",
+    "viewTreeClose": "Zavřít",
     "viewDescription": "Popis",
     "viewScan": "Náhled",
     "treeExpand": "Rozbalit {{name}}",

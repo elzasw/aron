@@ -124,6 +124,7 @@
     "views": "Record views",
     "closeTree": "Close the archival description tree",
     "viewTree": "Tree",
+    "viewTreeClose": "Close",
     "viewDescription": "Description",
     "viewScan": "Preview",
     "treeExpand": "Expand {{name}}",
