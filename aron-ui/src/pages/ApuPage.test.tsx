@@ -197,9 +197,10 @@ describe("ApuPage with digital objects", () => {
   it("embeds the viewer as the page's centerpiece, with a link to its own page", async () => {
     const { container } = renderRecord("rec");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });
-    // the viewer is on the page immediately - toolbar, rail, canvas region
+    // the viewer is on the page immediately - toolbar and canvas region; a
+    // single page has no page list
     screen.getByRole("toolbar", { name: "Viewer controls" });
-    screen.getByRole("list", { name: "Page thumbnails" });
+    expect(screen.queryByRole("list", { name: "Page thumbnails" })).toBeNull();
     expect(screen.getByRole("application").getAttribute("aria-label")).toContain("Page 1");
     // the viewer's own page stays a link into the routed viewer
     const ownPage = screen.getByRole("link", { name: "Open on its own page" });

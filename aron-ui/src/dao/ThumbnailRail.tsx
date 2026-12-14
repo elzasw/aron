@@ -12,6 +12,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalXS,
     overflowY: "auto",
+    // scrolls within the height its host leaves it, rather than growing past it
+    minHeight: 0,
   },
   // long documents: rows outside the viewport skip layout and paint, which is
   // the virtualization this rail needs without a dependency
@@ -42,14 +44,15 @@ const useStyles = makeStyles({
     height: "96px",
     objectFit: "contain",
   },
-  // a page without a thumbnail keeps its slot, so numbering stays visible
+  // a page without a thumbnail keeps its slot, so numbering stays visible;
+  // white, as the viewer's ground under the rail is grey
   placeholder: {
     width: "96px",
     height: "96px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: tokens.colorNeutralBackground3,
+    backgroundColor: tokens.colorNeutralBackground1,
     borderRadius: tokens.borderRadiusSmall,
   },
 });

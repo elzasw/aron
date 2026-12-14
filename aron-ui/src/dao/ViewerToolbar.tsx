@@ -1,6 +1,5 @@
 import {
   Button,
-  Input,
   Label,
   Menu,
   MenuItem,
@@ -18,20 +17,15 @@ import {
   ToggleButton,
   Tooltip,
   makeStyles,
+  mergeClasses,
   tokens,
   useIsOverflowItemVisible,
   useOverflowMenu,
 } from "@fluentui/react-components";
 import {
   ArrowDownload20Regular,
-  ArrowNext20Regular,
-  ArrowPrevious20Regular,
   ArrowRotateClockwise20Regular,
   ArrowRotateCounterclockwise20Regular,
-  ChevronDoubleLeft20Regular,
-  ChevronDoubleRight20Regular,
-  ChevronLeft20Regular,
-  ChevronRight20Regular,
   CompassNorthwest20Regular,
   FullScreenMaximize20Regular,
   FullScreenMinimize20Regular,
@@ -46,27 +40,31 @@ import {
   ZoomIn20Regular,
   ZoomOut20Regular,
 } from "@fluentui/react-icons";
-import { useId, useState, type ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-
-/** How far the double chevrons jump, the old portal's step. */
-export const PAGE_JUMP = 10;
+import { PageInput, usePageCommands } from "./PageControls";
 
 const useStyles = makeStyles({
   // the Overflow contract: the container itself clips and may shrink, or the
-  // bar would spill over the splitter instead of collapsing into the menu
+  // bar would spill over the splitter instead of collapsing into the menu. It
+  // spans the width it is given; the controls sit in a bubble inside it, as
+  // wide as they are - a container that took their width would never overflow.
+  // The padding keeps the bubble's shadow inside the clip.
   bar: {
+    display: "flex",
+    // centered over the canvas, the old portal's arrangement
+    justifyContent: "center",
+    padding: "4px",
+    overflow: "hidden",
+    minWidth: 0,
+  },
+  group: {
     display: "flex",
     flexWrap: "nowrap",
     alignItems: "center",
-    // centered over the canvas, the old portal's arrangement
-    justifyContent: "center",
     columnGap: "2px",
-    padding: `${tokens.spacingVerticalXXS} 0`,
     whiteSpace: "nowrap",
-    overflow: "hidden",
-    minWidth: 0,
   },
   // an icon needs a square button, not Fluent's 64px text-button minimum
   iconButton: {
@@ -74,19 +72,6 @@ const useStyles = makeStyles({
     maxWidth: "28px",
     paddingLeft: 0,
     paddingRight: 0,
-  },
-  pageGroup: {
-    display: "inline-flex",
-    alignItems: "center",
-    columnGap: "2px",
-  },
-  pageInput: {
-    width: "56px",
-  },
-  pageTotal: {
-    whiteSpace: "nowrap",
-    paddingRight: tokens.spacingHorizontalXS,
-    paddingLeft: tokens.spacingHorizontalXXS,
   },
   divider: {
     width: "1px",
@@ -135,7 +120,7 @@ const useStyles = makeStyles({
 });
 
 /** One toolbar command: an icon button inline, a labelled menu item when overflowed. */
-interface Command {
+export interface Command {
   id: string;
   label: string;
   icon: ReactElement;
@@ -186,6 +171,10 @@ interface ViewerToolbarProps {
   onToggleViewportLock: () => void;
   adjustments: ImageAdjustments;
   onAdjust: (adjustments: ImageAdjustments) => void;
+  /** The page list carries the page controls; the help still names them. */
+  pagingElsewhere?: boolean;
+  /** The bubble the controls sit in: the host's look. */
+  className?: string;
 }
 
 function CommandButton({ command }: { command: Command }) {
@@ -238,7 +227,7 @@ function CommandButton({ command }: { command: Command }) {
   return (
     <OverflowItem id={command.id} priority={command.priority} groupId={command.group}>
       <span>
-        <Tooltip content={command.label} relationship="label">
+        <Tooltip content={command.label} relationship="label" positioning="below">
           {button}
         </Tooltip>
       </span>
@@ -311,7 +300,7 @@ function ImageSettings({
   return (
     <Popover>
       <PopoverTrigger disableButtonEnhancement>
-        <Tooltip content={t("dao.imageSettings")} relationship="label">
+        <Tooltip content={t("dao.imageSettings")} relationship="label" positioning="below">
           <ToggleButton
             appearance="subtle"
             size="small"
@@ -369,7 +358,7 @@ function ControlsHelp({ commands }: { commands: Command[] }) {
     // a dialog, not a hint: focus moves into it and Escape brings it back
     <Popover trapFocus>
       <PopoverTrigger disableButtonEnhancement>
-        <Tooltip content={t("dao.controlsHelp")} relationship="label">
+        <Tooltip content={t("dao.controlsHelp")} relationship="label" positioning="below">
           <Button
             appearance="subtle"
             size="small"
@@ -435,39 +424,19 @@ export default function ViewerToolbar({
   onToggleViewportLock,
   adjustments,
   onAdjust,
+  pagingElsewhere = false,
+  className,
 }: ViewerToolbarProps) {
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // the draft exists only while the reader is typing; otherwise the input
-  // simply shows the current page, so turns from anywhere refresh it
-  const [pageDraft, setPageDraft] = useState<string | null>(null);
-  const pageValue = pageDraft ?? String(currentIndex + 1);
-
-  const commitDraft = () => {
-    setPageDraft(null);
-    const page = Number(pageDraft);
-    if (Number.isInteger(page) && page >= 1 && page <= pageCount) {
-      onGoTo(page - 1);
-    }
-  };
-
-  const atStart = currentIndex === 0;
-  const atEnd = currentIndex >= pageCount - 1;
-  const clampedJump = (step: number) => onGoTo(Math.min(Math.max(currentIndex + step, 0), pageCount - 1));
+  // one page has nowhere to turn to: no page controls, and no view to keep
+  // between pages
+  const hasPagesToTurn = pageCount > 1;
+  const pageCommands = usePageCommands(pageCount, currentIndex, onGoTo);
+  const pagingHere = hasPagesToTurn && !pagingElsewhere;
   const commands: Command[] = [
-    { id: "first", group: "nav", priority: 60, label: t("dao.firstPage"),
-      icon: <ArrowPrevious20Regular />, disabled: atStart, action: () => onGoTo(0) },
-    { id: "back10", group: "nav", priority: 45, label: t("dao.back10"),
-      icon: <ChevronDoubleLeft20Regular />, disabled: atStart, action: () => clampedJump(-PAGE_JUMP) },
-    { id: "prev", group: "nav", priority: 90, label: t("dao.prevPage"),
-      icon: <ChevronLeft20Regular />, disabled: atStart, action: () => onGoTo(currentIndex - 1) },
-    { id: "next", group: "nav", priority: 90, label: t("dao.nextPage"),
-      icon: <ChevronRight20Regular />, disabled: atEnd, action: () => onGoTo(currentIndex + 1) },
-    { id: "forward10", group: "nav", priority: 45, label: t("dao.forward10"),
-      icon: <ChevronDoubleRight20Regular />, disabled: atEnd, action: () => clampedJump(PAGE_JUMP) },
-    { id: "last", group: "nav", priority: 60, label: t("dao.lastPage"),
-      icon: <ArrowNext20Regular />, disabled: atEnd, action: () => onGoTo(pageCount - 1) },
+    ...(pagingHere ? pageCommands : []),
     { id: "zoom-in", group: "zoom", priority: 80, label: t("dao.zoomIn"),
       icon: <ZoomIn20Regular />, action: onZoomIn },
     { id: "zoom-out", group: "zoom", priority: 80, label: t("dao.zoomOut"),
@@ -480,10 +449,14 @@ export default function ViewerToolbar({
       icon: <ArrowRotateClockwise20Regular />, action: onRotateRight },
     { id: "navigator", group: "view", priority: 35, label: t("dao.navigator"),
       icon: <CompassNorthwest20Regular />, active: navigatorShown, action: onToggleNavigator },
-    { id: "lock", group: "view", priority: 35, label: t("dao.lockViewport"),
-      icon: viewportLocked ? <LockClosed20Regular /> : <LockOpen20Regular />,
-      active: viewportLocked, action: onToggleViewportLock },
   ];
+  if (hasPagesToTurn) {
+    commands.push({
+      id: "lock", group: "view", priority: 35, label: t("dao.lockViewport"),
+      icon: viewportLocked ? <LockClosed20Regular /> : <LockOpen20Regular />,
+      active: viewportLocked, action: onToggleViewportLock,
+    });
+  }
   if (downloadUrl !== undefined) {
     commands.push({
       id: "download", group: "actions", priority: 70, label: t("dao.download"),
@@ -522,38 +495,21 @@ export default function ViewerToolbar({
   // unregistered content is invisible to its math, which then never overflows
   // and the clipped commands lose their menu. The page input and the settings
   // panel are pinned - measured, never hidden.
-  const groupEnds = ["last", "rotate-right", "lock"];
   const children: ReactElement[] = [];
-  for (const command of commands) {
+  for (const [index, command] of commands.entries()) {
+    const following = commands[index + 1];
+    const endsGroup = following !== undefined && following.group !== command.group;
     children.push(<CommandButton key={command.id} command={command} />);
     if (command.id === "prev") {
       children.push(
         <OverflowItem key="page" id="page" pinned>
-          <span className={styles.pageGroup}>
-            <Input
-              aria-label={t("dao.goToPage")}
-              className={styles.pageInput}
-              size="small"
-              type="number"
-              min={1}
-              max={pageCount}
-              value={pageValue}
-              onChange={(_, data) => setPageDraft(data.value)}
-              onBlur={commitDraft}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  commitDraft();
-                }
-              }}
-            />
-            <Text size={200} className={styles.pageTotal}>
-              {t("dao.pageOf", { total: pageCount })}
-            </Text>
+          <span>
+            <PageInput pageCount={pageCount} currentIndex={currentIndex} onGoTo={onGoTo} />
           </span>
         </OverflowItem>,
       );
     }
-    if (groupEnds.includes(command.id)) {
+    if (endsGroup) {
       children.push(
         <OverflowDivider key={`divider-${command.group}`} groupId={command.group}>
           <div className={styles.divider} aria-hidden="true" />
@@ -569,17 +525,21 @@ export default function ViewerToolbar({
     </OverflowItem>,
     <OverflowItem key="help" id="help" pinned>
       <span>
-        <ControlsHelp commands={commands} />
+        {/* the page controls are named here wherever they sit */}
+        <ControlsHelp commands={pagingHere || !hasPagesToTurn ? commands : [...pageCommands, ...commands]} />
       </span>
     </OverflowItem>,
   );
 
   return (
-    // the padding covers what the manager cannot measure: the column gaps
-    <Overflow padding={56}>
-      <div role="toolbar" aria-label={t("dao.viewerControls")} className={styles.bar}>
-        {children}
-        <OverflowMenu commands={commands} />
+    // the padding covers what the manager cannot measure: the column gaps and
+    // the bubble's own padding
+    <Overflow padding={72}>
+      <div className={styles.bar}>
+        <div role="toolbar" aria-label={t("dao.viewerControls")} className={mergeClasses(styles.group, className)}>
+          {children}
+          <OverflowMenu commands={commands} />
+        </div>
       </div>
     </Overflow>
   );

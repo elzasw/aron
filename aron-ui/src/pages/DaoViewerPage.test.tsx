@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apuApi } from "../api/client";
 import { ApuType, FileType, type ApuDetail } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
 import { renderWithProviders } from "../test/render";
@@ -120,8 +121,6 @@ describe("DaoViewerPage", () => {
     screen.getByText("Digitized with the support of", { exact: false });
     const licenseLink = screen.getByRole("link", { name: "CC BY 4.0" });
     expect(licenseLink.getAttribute("href")).toBe("https://creativecommons.org/licenses/by/4.0/");
-    // the page-number overlay repeats the toolbar's position for the eye
-    screen.getByText("1/3", { exact: false });
     expect((screen.getByLabelText("Page") as HTMLInputElement).value).toBe("1");
     // the deep-zoom source of page 1 reaches OpenSeadragon
     await waitFor(() => {
@@ -183,6 +182,24 @@ describe("DaoViewerPage", () => {
     screen.getByText("This page has no preview.");
     const download = screen.getByRole("link", { name: "Download notes.pdf" });
     expect(download.getAttribute("href")).toBe("/api/v1/daofile/p3?download=true");
+  });
+
+  it("offers no page list and no page controls for a single page", async () => {
+    const [digitalObject] = DETAIL.digitalObjects;
+    const singlePage = digitalObject.files.filter((file) => file.position === 1);
+    vi.mocked(apuApi.apuGetDetail).mockResolvedValueOnce({
+      ...DETAIL,
+      digitalObjects: [{ ...digitalObject, files: singlePage }],
+    });
+    renderViewer();
+    await screen.findByRole("heading", { level: 1, name: "Kronika obce" });
+    await waitFor(() => expect(viewers).toHaveLength(1));
+    expect(screen.queryByRole("list", { name: "Page thumbnails" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.queryByLabelText("Page")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep the view between pages" })).toBeNull();
+    // what does not depend on other pages stays
+    screen.getByRole("button", { name: "Zoom in" });
   });
 
   it("marks the current page in the thumbnail rail", async () => {

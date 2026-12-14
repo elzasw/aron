@@ -175,6 +175,7 @@
     "linkCopyFailed": "Copying the link failed.",
     "viewerControls": "Viewer controls",
     "thumbnails": "Page thumbnails",
+    "pageControls": "Turning pages",
     "thumbnailOf": "Page {{page}}: {{name}}",
     "canvasLabel": "Page image: {{name}}",
     "keyboardHint": "Left and right arrows turn pages; Page Up and Page Down move by ten, Home and End to the ends. Inside the image, arrow keys pan and plus and minus zoom.",

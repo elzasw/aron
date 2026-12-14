@@ -183,6 +183,7 @@
     "linkCopyFailed": "Kopírování odkazu se nezdařilo.",
     "viewerControls": "Ovládání prohlížeče",
     "thumbnails": "Náhledy stran",
+    "pageControls": "Listování stranami",
     "thumbnailOf": "Strana {{page}}: {{name}}",
     "canvasLabel": "Obraz strany: {{name}}",
     "keyboardHint": "Šipky vlevo a vpravo listují stranami; Page Up a Page Down po deseti, Home a End na začátek a konec. Uvnitř obrazu šipky posouvají výřez a plus a minus přibližují.",

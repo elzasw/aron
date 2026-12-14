@@ -1,9 +1,17 @@
-import { Text, makeStyles, tokens } from "@fluentui/react-components";
-import { useEffect, useId, useRef, useState } from "react";
+import { Text, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DigitalObjectInfo, TextRun } from "../api/generated";
 import { serverContextPath } from "../serverContext";
-import OsdViewport, { type OsdViewportHandle, type OsdSource } from "./OsdViewport";
+import { STACK_MAX_WIDTH } from "../layout/breakpoints";
+import useMediaQuery from "../layout/useMediaQuery";
+import PageControls from "./PageControls";
+import OsdViewport, {
+  NO_MARGINS,
+  type OsdSource,
+  type OsdViewportHandle,
+  type ViewportMargins,
+} from "./OsdViewport";
 import ThumbnailRail from "./ThumbnailRail";
 import ViewerToolbar, {
   NEUTRAL_ADJUSTMENTS,
@@ -12,49 +20,130 @@ import ViewerToolbar, {
 import { buildPages, initialPageIndex, pageFileId, type DaoPage } from "./pages";
 import useFullscreen from "./useFullscreen";
 
+/** The controls' ground over the scan: the viewer's grey, letting the page show through. */
+const LAYER_GROUND = `color-mix(in srgb, ${tokens.colorNeutralBackground3} 85%, transparent)`;
+
+/**
+ * How far a host's own floating controls - a splitter's grab area - reach over
+ * the viewer from either side: custom properties the host sets on an ancestor.
+ * The viewer's controls keep clear of them; the scan runs on under them and is
+ * fitted as if they were not there - a thin grab area is no reason to shrink it.
+ */
+export const VIEWER_INSET_LEFT = "--aron-viewer-inset-left";
+export const VIEWER_INSET_RIGHT = "--aron-viewer-inset-right";
+const insetLeft = `var(${VIEWER_INSET_LEFT}, 0px)`;
+const insetRight = `var(${VIEWER_INSET_RIGHT}, 0px)`;
+
 const useStyles = makeStyles({
   // fills whatever pane hosts it - the record page's middle column or the
-  // viewer page's frame; the host owns the height
+  // viewer page's frame; the host owns the height.
+  //
+  // The canvas fills all of it and the toolbar and the page list float on it:
+  // a moved page slides under them instead of being cut off at an edge that
+  // nothing marks. The page is still fitted into the part they leave free
+  // (OsdViewport's margins).
   root: {
+    position: "relative",
     height: "100%",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.spacingVerticalXS,
     minHeight: 0,
     minWidth: 0,
-    // as the browser's fullscreen element it has no host: its own ground
-    // (the backdrop is black) and a little room around the controls
+    // one grey ground under toolbar, page list and canvas, so the viewer reads
+    // as one surface rather than a canvas framed in white
+    backgroundColor: tokens.colorNeutralBackground3,
+    // Fluent's subtle buttons hover in exactly this grey - the toolbar's would
+    // show no hover at all, so here they take the grey's own hover shade
+    "--colorSubtleBackgroundHover": tokens.colorNeutralBackground3Hover,
+    // as the browser's fullscreen element it has no host, and none of the
+    // host's controls over it (the ground above also hides the black backdrop)
     ":fullscreen": {
-      backgroundColor: tokens.colorNeutralBackground1,
-      padding: tokens.spacingHorizontalS,
+      [VIEWER_INSET_LEFT]: "0px",
+      [VIEWER_INSET_RIGHT]: "0px",
     },
   },
+  // the controls float over the scan in bubbles, clear of the viewer's edges
+  // and of a host's controls there; the free space around them lets the
+  // pointer through to the canvas
+  bubble: {
+    backgroundColor: LAYER_GROUND,
+    backdropFilter: "blur(6px)",
+    borderRadius: tokens.borderRadiusXLarge,
+    boxShadow: tokens.shadow4,
+    padding: tokens.spacingHorizontalXS,
+    pointerEvents: "auto",
+  },
+  // one small line above the toolbar, centred like it; a long name ends in an
+  // ellipsis rather than taking a second line from the scan
+  title: {
+    width: "fit-content",
+    maxWidth: "calc(100% - 8px)",
+    boxSizing: "border-box",
+    margin: "4px auto 0",
+    paddingLeft: tokens.spacingHorizontalS,
+    paddingRight: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  // the layers above the canvas; later in the document than the canvas would
+  // be, so the tab order stays toolbar, page list, canvas
+  toolbarLayer: {
+    position: "relative",
+    zIndex: 1,
+    paddingTop: tokens.spacingVerticalXS,
+    paddingLeft: `calc(${insetLeft} + ${tokens.spacingHorizontalXS})`,
+    paddingRight: `calc(${insetRight} + ${tokens.spacingHorizontalXS})`,
+    pointerEvents: "none",
+  },
   content: {
+    position: "relative",
+    zIndex: 1,
     display: "flex",
     flexGrow: 1,
     minHeight: 0,
-    gap: tokens.spacingHorizontalS,
+    // the free part lets the pointer through to the canvas below
+    pointerEvents: "none",
   },
-  rail: {
+  // the page list at the right edge: first in the document, after the toolbar,
+  // as its page controls continue the toolbar's
+  railLayer: {
+    order: 1,
     flexShrink: 0,
     display: "flex",
+    flexDirection: "column",
     minHeight: 0,
-    // on a phone the toolbar's page controls carry the navigation; a second
-    // column would squeeze the image into a stamp
-    "@media (max-width: 860px)": {
-      display: "none",
-    },
+    paddingTop: "4px",
+    paddingBottom: tokens.spacingVerticalS,
+    paddingRight: `calc(${insetRight} + ${tokens.spacingHorizontalS})`,
+    // measured with the list: the fitted page keeps this gap from it
+    paddingLeft: tokens.spacingHorizontalS,
   },
-  canvas: {
+  // as tall as the list, at most the height there is - then the list scrolls
+  railBubble: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    rowGap: tokens.spacingVerticalXS,
+    minHeight: 0,
+  },
+  // the part of the canvas left free: what the corner chips sit in
+  stage: {
     position: "relative",
     flexGrow: 1,
     minWidth: 0,
-    backgroundColor: tokens.colorNeutralBackground3,
-    borderRadius: tokens.borderRadiusMedium,
   },
-  // the corner chips (the old portal's manner): a fixed translucent-dark ground,
-  // so their contrast never depends on the scan underneath, and no row of the
-  // working area is spent on them
+  canvas: {
+    position: "absolute",
+    inset: 0,
+    zIndex: 0,
+  },
+  // the corner chip (the old portal's manner): a fixed translucent-dark ground,
+  // so its contrast never depends on the scan underneath, and no row of the
+  // working area is spent on it
   overlay: {
     position: "absolute",
     zIndex: 1,
@@ -66,15 +155,11 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     maxWidth: "70%",
   },
-  // repeats what the toolbar already says, so it is decoration for the eye
-  pageOverlay: {
-    top: tokens.spacingVerticalS,
-    right: tokens.spacingHorizontalS,
-    pointerEvents: "none",
-  },
+  // bottom left, away from the page list's corner
   footerOverlay: {
+    pointerEvents: "auto",
     bottom: tokens.spacingVerticalS,
-    right: tokens.spacingHorizontalS,
+    left: `calc(${insetLeft} + ${tokens.spacingHorizontalS})`,
     display: "flex",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalS,
@@ -93,6 +178,7 @@ const useStyles = makeStyles({
   },
   // the slot of a page with nothing to render: named download instead of a canvas
   downloadCard: {
+    pointerEvents: "auto",
     height: "100%",
     display: "flex",
     flexDirection: "column",
@@ -137,6 +223,48 @@ function Runs({ runs, linkClassName }: { runs: TextRun[]; linkClassName: string 
   );
 }
 
+/**
+ * How far the toolbar and the page list reach over the canvas, from the top
+ * and from the right. Measured, as they follow their content and the list is
+ * hidden on a phone.
+ */
+function useCoveredMargins(
+  rootRef: RefObject<HTMLDivElement | null>,
+  toolbarRef: RefObject<HTMLDivElement | null>,
+  railRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+  railShown: boolean,
+): ViewportMargins {
+  const [margins, setMargins] = useState(NO_MARGINS);
+  useEffect(() => {
+    const root = rootRef.current;
+    const toolbar = toolbarRef.current;
+    const rail = railRef.current;
+    const canMeasure = active && root !== null && toolbar !== null && typeof ResizeObserver !== "undefined";
+    if (!canMeasure) {
+      return;
+    }
+    const measure = () => {
+      const rootBox = root.getBoundingClientRect();
+      const top = Math.round(toolbar.getBoundingClientRect().bottom - rootBox.top);
+      const right = rail !== null ? Math.round(rootBox.right - rail.getBoundingClientRect().left) : 0;
+      // the same object while nothing moved: OsdViewport refits on a new one
+      setMargins((current) => {
+        const unchanged = current.top === top && current.right === right;
+        return unchanged ? current : { ...NO_MARGINS, top, right };
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [root, toolbar, rail]) {
+      if (element !== null) {
+        observer.observe(element);
+      }
+    }
+    return () => observer.disconnect();
+  }, [rootRef, toolbarRef, railRef, active, railShown]);
+  return margins;
+}
+
 /** The current page's OpenSeadragon source, or null when there is nothing to render. */
 function pageSource(page: DaoPage): OsdSource | null {
   if (page.kind === "deepZoom" && page.tile?.dziUrl !== undefined) {
@@ -168,6 +296,11 @@ interface DaoViewerProps {
    * arrows still scroll the description or walk the tree beside them.
    */
   globalKeyboard?: boolean;
+  /**
+   * The record's name over the scan, for a host that shows nothing else - a
+   * phone's full-screen view: what the reader is looking at, and its heading.
+   */
+  title?: string;
 }
 
 /**
@@ -185,16 +318,25 @@ export default function DaoViewer({
   initialFileId = null,
   onPageChange,
   showOwnPageLink = false,
+  title,
   globalKeyboard = false,
 }: DaoViewerProps) {
   const styles = useStyles();
   const { t } = useTranslation();
   const viewportRef = useRef<OsdViewportHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
   const browserFullscreen = useFullscreen(rootRef);
   const hintId = useId();
 
   const pages = buildPages(dao.files);
+  const hasPages = pages.length > 0;
+  // a single page has no other page to pick; on a phone a second column would
+  // squeeze the image into a stamp, and the toolbar turns the pages
+  const narrow = useMediaQuery(`(max-width: ${STACK_MAX_WIDTH}px)`);
+  const railShown = pages.length > 1 && !narrow;
+  const coveredMargins = useCoveredMargins(rootRef, toolbarRef, railRef, hasPages, railShown);
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [status, setStatus] = useState("");
   const [openFailed, setOpenFailed] = useState(false);
@@ -286,46 +428,43 @@ export default function DaoViewer({
     // the handler only reacts to page-turn keys bubbling from the controls below
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div ref={rootRef} className={styles.root} onKeyDown={onKeyDown}>
-      <ViewerToolbar
-        pageCount={pages.length}
-        currentIndex={page.index}
-        onGoTo={goTo}
-        onZoomIn={() => viewportRef.current?.zoomIn()}
-        onZoomOut={() => viewportRef.current?.zoomOut()}
-        onZoomFit={() => viewportRef.current?.home()}
-        onRotateLeft={() => viewportRef.current?.rotateBy(-90)}
-        onRotateRight={() => viewportRef.current?.rotateBy(90)}
-        downloadUrl={downloadUrl}
-        downloadName={page.published?.name}
-        onCopyLink={() => void copyLink()}
-        ownPageUrl={showOwnPageLink ? viewerUrl(apuUuid, dao.uuid, currentFileId) : undefined}
-        fullscreen={browserFullscreen.enabled ? browserFullscreen.active : undefined}
-        onToggleFullscreen={browserFullscreen.toggle}
-        navigatorShown={navigatorShown}
-        onToggleNavigator={() => setNavigatorShown(!navigatorShown)}
-        viewportLocked={viewportLocked}
-        onToggleViewportLock={() => setViewportLocked(!viewportLocked)}
-        adjustments={adjustments}
-        onAdjust={setAdjustments}
-      />
+      <div ref={toolbarRef} className={styles.toolbarLayer}>
+        {title !== undefined && <h1 className={mergeClasses(styles.bubble, styles.title)}>{title}</h1>}
+        <ViewerToolbar
+          pageCount={pages.length}
+          currentIndex={page.index}
+          onGoTo={goTo}
+          onZoomIn={() => viewportRef.current?.zoomIn()}
+          onZoomOut={() => viewportRef.current?.zoomOut()}
+          onZoomFit={() => viewportRef.current?.home()}
+          onRotateLeft={() => viewportRef.current?.rotateBy(-90)}
+          onRotateRight={() => viewportRef.current?.rotateBy(90)}
+          downloadUrl={downloadUrl}
+          downloadName={page.published?.name}
+          onCopyLink={() => void copyLink()}
+          ownPageUrl={showOwnPageLink ? viewerUrl(apuUuid, dao.uuid, currentFileId) : undefined}
+          fullscreen={browserFullscreen.enabled ? browserFullscreen.active : undefined}
+          onToggleFullscreen={browserFullscreen.toggle}
+          navigatorShown={navigatorShown}
+          onToggleNavigator={() => setNavigatorShown(!navigatorShown)}
+          viewportLocked={viewportLocked}
+          onToggleViewportLock={() => setViewportLocked(!viewportLocked)}
+          adjustments={adjustments}
+          onAdjust={setAdjustments}
+          pagingElsewhere={railShown}
+          className={styles.bubble}
+        />
+      </div>
       <div className={styles.content}>
-        <div className={styles.rail}>
-          <ThumbnailRail pages={pages} currentIndex={page.index} onSelect={goTo} />
-        </div>
-        <div
-          className={styles.canvas}
-          // the reader's brightness/contrast, a plain CSS filter over the canvas
-          style={
-            adjustments === NEUTRAL_ADJUSTMENTS
-              ? undefined
-              : { filter: `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%)` }
-          }
-        >
-          {/* repeats the toolbar's position for the eye over the image */}
-          <div aria-hidden="true" className={`${styles.overlay} ${styles.pageOverlay}`}>
-            {page.index + 1}/{pages.length}
-            {page.published?.name !== undefined ? ` – ${page.published.name}` : ""}
+        {railShown && (
+          <div ref={railRef} className={styles.railLayer}>
+            <div className={mergeClasses(styles.bubble, styles.railBubble)}>
+              <PageControls pageCount={pages.length} currentIndex={page.index} onGoTo={goTo} />
+              <ThumbnailRail pages={pages} currentIndex={page.index} onSelect={goTo} />
+            </div>
           </div>
+        )}
+        <div className={styles.stage}>
           {dao.footer !== undefined && (
             <div className={`${styles.overlay} ${styles.footerOverlay}`}>
               {dao.footer.licenseImage !== undefined && (
@@ -347,20 +486,7 @@ export default function DaoViewer({
               </span>
             </div>
           )}
-          {source !== null ? (
-            <OsdViewport
-              ref={viewportRef}
-              source={source}
-              label={pageLabel}
-              describedBy={hintId}
-              navigatorVisible={navigatorShown}
-              preserveViewport={viewportLocked}
-              onOpenFailed={() => {
-                setOpenFailed(true);
-                setStatus(t("dao.loadError"));
-              }}
-            />
-          ) : (
+          {source === null && (
             <div className={styles.downloadCard}>
               <Text>{openFailed ? t("dao.loadError") : t("dao.noPreview")}</Text>
               {downloadUrl !== undefined && (
@@ -374,6 +500,31 @@ export default function DaoViewer({
           )}
         </div>
       </div>
+      {source !== null && (
+        <div
+          className={styles.canvas}
+          // the reader's brightness/contrast, a plain CSS filter over the canvas
+          style={
+            adjustments === NEUTRAL_ADJUSTMENTS
+              ? undefined
+              : { filter: `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%)` }
+          }
+        >
+          <OsdViewport
+            ref={viewportRef}
+            source={source}
+            label={pageLabel}
+            describedBy={hintId}
+            navigatorVisible={navigatorShown}
+            preserveViewport={viewportLocked}
+            margins={coveredMargins}
+            onOpenFailed={() => {
+              setOpenFailed(true);
+              setStatus(t("dao.loadError"));
+            }}
+          />
+        </div>
+      )}
       <p id={hintId} className={styles.srOnly}>
         {t("dao.keyboardHint")}
       </p>
