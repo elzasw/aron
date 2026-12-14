@@ -90,6 +90,11 @@ if (globalThis.ResizeObserver === undefined) {
   };
 }
 
+// jsdom has no canvas: getContext reports "not implemented" on the console and
+// answers null. A component drawing into one (the viewer's backdrop) already
+// copes with null - answer it quietly.
+HTMLCanvasElement.prototype.getContext = () => null;
+
 // i18next is a module-level singleton, so a test that switches language leaves
 // the next one in it. Every test starts in the source language; a test about
 // switching says so by switching itself.

@@ -5,6 +5,7 @@ import type { DigitalObjectInfo, TextRun } from "../api/generated";
 import { serverContextPath } from "../serverContext";
 import { STACK_MAX_WIDTH } from "../layout/breakpoints";
 import useMediaQuery from "../layout/useMediaQuery";
+import PageBackdrop from "./PageBackdrop";
 import PageControls from "./PageControls";
 import OsdViewport, {
   NO_MARGINS,
@@ -416,6 +417,10 @@ export default function DaoViewer({
   };
 
   const source = openFailed ? null : pageSource(page);
+  // a small picture is enough for a blur: the thumbnail, else a plain image itself
+  const backdropUrl =
+    page.thumbnail?.url ?? (page.kind === "image" ? page.published?.url : undefined);
+  const hasBackdrop = source !== null && backdropUrl !== undefined;
   const pageLabel = t("dao.canvasLabel", {
     name: page.published?.name ?? t("dao.pageNumber", { page: page.index + 1 }),
   });
@@ -500,6 +505,7 @@ export default function DaoViewer({
           )}
         </div>
       </div>
+      {hasBackdrop && <PageBackdrop url={backdropUrl} />}
       {source !== null && (
         <div
           className={styles.canvas}
