@@ -150,11 +150,45 @@ const FUND_INFO: ApuDetail = {
 
 const UNKNOWN_JSON = '{"type":"chart","data":[]}';
 
+const reference = (code: string, label: string, uuid: string, name: string): RefItem => ({
+  code,
+  label,
+  kind: DetailItemKind.Ref,
+  ref: { uuid, name },
+});
+
+/** A record in a fund: the server names the fund and its institution in a part of their own. */
+const IN_FUND: ApuDetail = {
+  ...DIGITIZED,
+  uuid: "in-fund",
+  name: "Church repairs",
+  apuType: ApuType.ArchDesc,
+  digitalObjects: [],
+  parts: [
+    {
+      code: "PT~ARCH~DESC",
+      label: "Description",
+      viewType: PartViewType.Standalone,
+      items: [text("UNIT~ID", "Reference code", "V/42"), text("STORAGE", "Storage", "box 33")],
+    },
+    {
+      code: "PT~ARCH~DESC~FUND",
+      label: "Fund",
+      viewType: PartViewType.Standalone,
+      items: [
+        reference("FUND~REF", "Fund", "fund-1", "Parish office"),
+        reference("FUND~INST~REF", "Institution", "inst-1", "District archive"),
+      ],
+    },
+  ],
+};
+
 const detailByUuid: Record<string, ApuDetail> = {
   rec: DIGITIZED,
   plain: { ...DIGITIZED, uuid: "plain", digitalObjects: [] },
   many: MANY_ORIGINATORS,
   fund: FUND_INFO,
+  "in-fund": IN_FUND,
   unknown: {
     ...DIGITIZED,
     uuid: "unknown",
@@ -329,6 +363,26 @@ describe("ApuPage with digital objects", () => {
     // the grouped part's one-line summary leaves the table out, like references
     const summary = screen.getByRole("button", { name: /fragment/ });
     expect(summary.textContent).not.toContain("table");
+    await expectNoA11yViolations(container);
+  });
+
+  it("names the record's fund and institution above its name, not among its parts", async () => {
+    const { container } = renderRecord("in-fund");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Church repairs" });
+    const fund = screen.getByRole("link", { name: "Parish office" });
+    const institution = screen.getByRole("link", { name: "District archive" });
+    expect(fund.getAttribute("href")).toBe("/apu/fund-1");
+    expect(institution.getAttribute("href")).toBe("/apu/inst-1");
+    // the server's labels say which is which
+    expect(fund).toHaveAccessibleDescription("Fund");
+    expect(institution).toHaveAccessibleDescription("Institution");
+    // fund, institution, then the name
+    expect(fund.compareDocumentPosition(institution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(institution.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // shown once: the part they came in is gone, the record's other parts stay
+    expect(screen.getAllByRole("link", { name: "Parish office" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Fund" })).toBeNull();
+    screen.getByText("V/42");
     await expectNoA11yViolations(container);
   });
 

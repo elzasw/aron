@@ -20,6 +20,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
+  Archive16Regular,
+  BuildingBank16Regular,
   Branch20Regular,
   Dismiss20Regular,
   Branch24Regular,
@@ -78,6 +80,13 @@ import { relatedSearchUrl } from "../search/filters";
  * portal's behavior; the render model keeps type codes exactly for such cases).
  */
 const ARCHDESC_ROOT_REF = "ARCHDESC~ROOT~REF";
+
+/** The fund a record belongs to and the institution keeping it - shown above the record's name. */
+const FUND_REF = "FUND~REF";
+const FUND_INSTITUTION_REF = "FUND~INST~REF";
+
+/** References the page shows on their own, so the parts leave them out. */
+const LIFTED_REFS = new Set([ARCHDESC_ROOT_REF, FUND_REF, FUND_INSTITUTION_REF]);
 
 /**
  * How many values of one item code a part shows before the rest sits behind a
@@ -548,6 +557,23 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalXS,
   },
+  fundHeader: {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalXXS,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+  },
+  fundHeaderEntry: {
+    display: "inline-flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalXS,
+    color: tokens.colorNeutralForeground3,
+  },
+  fundHeaderIcon: {
+    flexShrink: 0,
+  },
   actions: {
     display: "flex",
     flexWrap: "wrap",
@@ -908,7 +934,7 @@ function ItemRows({ groups }: { groups: ItemGroup[] }) {
 function Part({ part }: { part: DetailPart }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
-  const items = part.items.filter((item) => item.code !== ARCHDESC_ROOT_REF);
+  const items = part.items.filter((item) => !LIFTED_REFS.has(item.code));
   if (items.length === 0) {
     return null;
   }
@@ -1288,6 +1314,36 @@ export default function ApuPage() {
   );
 }
 
+/** The fund first, then the institution keeping it, each a link to its own page. */
+function FundHeader({ references }: { references: RefItem[] }) {
+  const styles = useStyles();
+  return (
+    <div className={styles.fundHeader}>
+      {references.map((item) => {
+        const Icon = item.code === FUND_REF ? Archive16Regular : BuildingBank16Regular;
+        return (
+          <span key={`${item.code}-${item.ref.uuid}`} className={styles.fundHeaderEntry}>
+            <Icon className={styles.fundHeaderIcon} />
+            {/* the icon tells a sighted reader which is which; the server's label
+                tells everyone else, and shows on hover or focus. Fluent hides a
+                tooltip that sticks out of its target's scroller, which the top
+                row's would - so it flips below while there is no room above */}
+            <Tooltip
+              content={item.label}
+              relationship="description"
+              positioning={{ position: "above", flipBoundary: "clippingParents" }}
+            >
+              <Link to={`/apu/${item.ref.uuid}`} className={styles.link}>
+                {item.ref.name}
+              </Link>
+            </Tooltip>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * What the reader can do with the record: find related records, cite it, order
  * it. Each is named with the record, so it reads right wherever it stands.
@@ -1410,10 +1466,15 @@ function DescriptionBody({
   const { t } = useTranslation();
   const references = data.parts.flatMap((part) => part.items).filter(isRef);
   const archdescRoot = references.find((item) => item.code === ARCHDESC_ROOT_REF);
+  const holding = [
+    ...references.filter((item) => item.code === FUND_REF),
+    ...references.filter((item) => item.code === FUND_INSTITUTION_REF),
+  ];
 
   return (
     <div ref={bodyRef} className={className}>
       <header className={styles.header}>
+        {holding.length > 0 && <FundHeader references={holding} />}
         <Title2 as="h1">{data.name}</Title2>
         {data.description && <Text size={400}>{data.description}</Text>}
         {withActions && <RecordActions data={data} />}
