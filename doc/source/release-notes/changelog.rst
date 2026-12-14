@@ -26,6 +26,9 @@ Unreleased
   window's edges, and the tree and the description fold away from their own
   header rows. On a phone the description and the scan are shown one at a
   time, picked in a bar at the bottom, and the tree opens over them.
+- Changed: on a phone the header is the logo alone. The sections and the
+  language are in a menu at the right end of a bar at the window's bottom,
+  the order basket beside it once it holds something.
 - Changed: the viewer's controls float over the scan, and a record of several
   pages is turned in its page list. The page is shown on its own blurred
   colours instead of a flat grey, zooms deeper and turns with two fingers.

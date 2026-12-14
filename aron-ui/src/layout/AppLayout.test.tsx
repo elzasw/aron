@@ -220,7 +220,7 @@ describe("AppLayout", () => {
 });
 
 function HoldingPage() {
-  useAppChrome({ top: true, footer: true, bottomInset: 0, inert: true });
+  useAppChrome({ top: true, footer: true, inert: true });
   return (
     <>
       <h1>Drží čtenáře</h1>
@@ -230,7 +230,7 @@ function HoldingPage() {
 }
 
 function FullScreenPage() {
-  useAppChrome({ top: false, footer: false, bottomInset: 56 });
+  useAppChrome({ top: false, footer: false });
   return (
     <>
       <h1>Celá obrazovka</h1>

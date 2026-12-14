@@ -10,6 +10,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ResponseError } from "../api/generated";
 import { useApuDetail } from "../apu/useApuDetail";
 import DaoViewer from "../dao/DaoViewer";
+import { APP_BAR_HEIGHT } from "../layout/appBarItem";
 import { SHORT, media } from "../layout/breakpoints";
 
 const useStyles = makeStyles({
@@ -48,8 +49,9 @@ const useStyles = makeStyles({
   viewer: {
     flexGrow: 1,
     minHeight: 0,
+    // the screen above the phone's bar
     [media(SHORT)]: {
-      height: "100vh",
+      height: `calc(100vh - ${APP_BAR_HEIGHT}px)`,
       flexGrow: 0,
     },
   },

@@ -37,6 +37,13 @@ import { DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
 import RecordActions from "../apu/description/RecordActions";
 import { useApuDetail } from "../apu/useApuDetail";
 import DaoViewer, { VIEWER_INSET_LEFT } from "../dao/DaoViewer";
+import { AppBarItems } from "../layout/AppBar";
+import {
+  APP_BAR_HEIGHT,
+  APP_BAR_ITEM_WIDTH,
+  APP_BAR_LABEL_TYPE,
+  useAppBarItemStyles,
+} from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
 import { MEDIUM, SIDE_BY_SIDE, STACKED, THREE_PANES, media } from "../layout/breakpoints";
 import {
@@ -90,8 +97,6 @@ const DESCRIPTION_COLLAPSED_KEY = "aron.descriptionCollapsed";
 const FOLDED_NEIGHBOUR_GRAB_WIDTH = 12;
 /** A foldable pane's header row: a small button with room around it, like the tree's. */
 const PANE_HEADER_HEIGHT = "32px";
-/** The phone's bar of views at the window's bottom. */
-const MOBILE_BAR_HEIGHT = 56;
 
 /** What a phone shows of a record, one at a time. */
 type MobileView = "description" | "scan";
@@ -124,7 +129,7 @@ const useStyles = makeStyles({
     // description has room around it (root)
     //
     // small screens - narrow, or short as a phone held sideways - show one
-    // view at a time, picked from a bar at the bottom (mobileBar), the tree a
+    // view at a time, picked in the phone's bar (AppBar), the tree a
     // sidebar over it. The description flows and the document scrolls, as one
     // long page does on a phone; the scan fills the frame (mobileFrame)
     [media(STACKED)]: {
@@ -145,7 +150,7 @@ const useStyles = makeStyles({
   mobileHidden: {
     display: "none",
   },
-  // a phone's scan has the screen above the bar of views, shown or not: laid
+  // a phone's scan has the screen above the phone's bar, shown or not: laid
   // out while the description shows, it is fitted and loaded before the
   // reader opens it, and nothing moves as it appears
   mobileViewer: {
@@ -155,7 +160,7 @@ const useStyles = makeStyles({
     // not right: 0 - the description's scrollbar, where the window shows one,
     // would make it narrower than once shown
     width: "100vw",
-    bottom: `${MOBILE_BAR_HEIGHT}px`,
+    bottom: `${APP_BAR_HEIGHT}px`,
   },
   // out of sight, and so out of the accessibility tree and the tab order
   mobileStandby: {
@@ -169,38 +174,12 @@ const useStyles = makeStyles({
       animationName: "none",
     },
   },
-  // the views to pick from: fixed at the window's bottom, the frame keeping
-  // room for it (AppChrome), each view a tab - an icon over a short name
-  mobileBar: {
-    position: "fixed",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 10,
-    display: "flex",
-    height: `${MOBILE_BAR_HEIGHT}px`,
-    boxSizing: "border-box",
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-  },
-  // the views' share of the bar; each tab as wide as the tree's button
+  // the views to pick from, in the phone's bar (AppBar): each view a tab - an
+  // icon over a short name
   mobileTabs: {
-    flexBasis: 0,
-  },
-  // looks like a tab, opens the tree's sidebar
-  mobileTreeButton: {
-    flexGrow: 1,
-    flexBasis: 0,
+    flexGrow: 0,
+    flexShrink: 1,
     minWidth: 0,
-    height: "100%",
-    flexDirection: "column",
-    rowGap: "2px",
-    padding: 0,
-    borderRadius: 0,
-    fontWeight: tokens.fontWeightRegular,
-  },
-  mobileTreeIcon: {
-    margin: 0,
   },
   // the tree fills the sidebar, scrolling inside it, and the sidebar the
   // screen above the bar but a narrow margin, a bubble over the page: a phone
@@ -212,7 +191,7 @@ const useStyles = makeStyles({
     // Fluent's own width variable, which its slide-in motion also reads
     "--fui-Drawer--size": `calc(100vw - 2 * ${tokens.spacingHorizontalS})`,
     top: tokens.spacingHorizontalS,
-    bottom: `calc(${MOBILE_BAR_HEIGHT}px + ${tokens.spacingHorizontalS})`,
+    bottom: `calc(${APP_BAR_HEIGHT}px + ${tokens.spacingHorizontalS})`,
     left: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusXLarge,
     zIndex: 10,
@@ -224,19 +203,29 @@ const useStyles = makeStyles({
     top: 0,
     left: 0,
     right: 0,
-    bottom: `${MOBILE_BAR_HEIGHT}px`,
+    bottom: `${APP_BAR_HEIGHT}px`,
     zIndex: 9,
     backgroundColor: tokens.colorBackgroundOverlay,
     // a finger dragging on it would scroll the page underneath
     touchAction: "none",
   },
   // Fluent lays a tab out as a grid, icon beside label: here one column
+  // laid out as the bar's buttons are, so icons and names line up across it:
+  // a tab's own padding would push its icon down towards its name
   mobileTab: {
     flexGrow: 1,
     flexBasis: 0,
     justifyItems: "center",
     alignContent: "center",
     rowGap: "2px",
+    padding: 0,
+    minWidth: 0,
+    // the room Fluent reserves for a bold name is a second, hidden name, which
+    // would make the tab wider than the bar's items; this Fluent has no
+    // reserveSelectedTabSpace to turn it off
+    "& .fui-Tab__content--reserved-space": {
+      display: "none",
+    },
   },
   mobileTabIcon: {
     gridColumn: "1",
@@ -246,6 +235,7 @@ const useStyles = makeStyles({
     gridColumn: "1",
     gridRow: "2",
     padding: 0,
+    ...APP_BAR_LABEL_TYPE,
   },
   tree: {
     // the reader's width, kept as a custom property so the stacked layout below
@@ -469,6 +459,7 @@ const useStyles = makeStyles({
 /** APU detail: server-assembled render model (breadcrumbs, parts, metadata sections). */
 export default function ApuPage() {
   const styles = useStyles();
+  const barItem = useAppBarItemStyles();
   const { t } = useTranslation();
   const { uuid } = useParams<{ uuid: string }>();
   const [treeWidth, setTreeWidth] = useState(() =>
@@ -538,9 +529,10 @@ export default function ApuPage() {
   useAppChrome({
     top: !fillsFrame,
     footer: !fillsFrame,
-    bottomInset: mobileBar ? MOBILE_BAR_HEIGHT : 0,
     inert: treeOverPage,
   });
+  // the record's tabs, each as wide as one of the bar's items
+  const viewCount = recordHasScan ? 2 : 1;
   const showMobileView = (view: MobileView) => {
     if (activeView === "description" && view !== "description") {
       setDescriptionScroll(window.scrollY);
@@ -784,7 +776,7 @@ export default function ApuPage() {
       {threePanes && (embeddedDao !== undefined ? viewer : <div className={styles.vacantPane} />)}
       </div>
       {mobileBar && (
-        <div className={styles.mobileBar}>
+        <AppBarItems>
           {/* the tree is no view: it opens over the one shown, and the same
               button closes it again */}
           {hasTree && (
@@ -792,9 +784,10 @@ export default function ApuPage() {
               appearance="transparent"
               icon={{
                 children: treeDrawerOpen ? <Dismiss24Regular /> : <Branch24Regular />,
-                className: styles.mobileTreeIcon,
+                className: barItem.icon,
               }}
-              className={styles.mobileTreeButton}
+              // the item's own size over the button's growing to fill one
+              className={mergeClasses(barItem.button, barItem.item)}
               aria-haspopup="dialog"
               aria-expanded={treeDrawerOpen}
               aria-label={treeDrawerOpen ? t("apu.closeTree") : undefined}
@@ -806,17 +799,15 @@ export default function ApuPage() {
           <TabList
             aria-label={t("apu.views")}
             className={styles.mobileTabs}
-            style={{ flexGrow: embeddedDao !== undefined ? 2 : 1 }}
-            // the room Fluent reserves for a bold label is a second label in
-            // the grid; the tabs are wide enough without it
-            reserveSelectedTabSpace={false}
+            // each tab as wide as one of the bar's items
+            style={{ flexBasis: `${viewCount * APP_BAR_ITEM_WIDTH}px` }}
             selectedValue={activeView}
             onTabSelect={(_, tab) => showMobileView(tab.value as MobileView)}
           >
             {mobileTab("description", <TextDescription24Regular />, t("apu.viewDescription"))}
             {embeddedDao !== undefined && mobileTab("scan", <Image24Regular />, t("apu.viewScan"))}
           </TabList>
-        </div>
+        </AppBarItems>
       )}
     </div>
   );

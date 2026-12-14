@@ -1,5 +1,6 @@
 import {
   Button,
+  CounterBadge,
   Dialog,
   DialogActions,
   DialogBody,
@@ -18,7 +19,8 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useUiConfig } from "../api/useUiConfig";
-import { PRIMARY_MAIN } from "../layout/palette";
+import { useAppBarItemStyles } from "../layout/appBarItem";
+import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/palette";
 import {
   ACCESS_TYPES,
   type AccessType,
@@ -55,6 +57,19 @@ const useStyles = makeStyles({
       outline: "2px solid #ffffff",
       outlineOffset: "2px",
     },
+  },
+  // in the phone's bar the number sits on the icon's corner
+  countAnchor: {
+    position: "relative",
+    display: "inline-flex",
+  },
+  // inside the button, which clips what sticks out of it
+  count: {
+    position: "absolute",
+    top: "2px",
+    right: "-10px",
+    // a ring of the bar's colour sets it off the cart
+    boxShadow: `0 0 0 2px ${PRIMARY_DARK}`,
   },
   content: {
     display: "flex",
@@ -127,20 +142,22 @@ interface Status {
 type Question = { kind: "group"; group: BasketGroup } | { kind: "all" };
 
 /**
- * The reader's basket in the header: a button carrying the number of records,
- * opening the basket - one block per order, i.e. per archive and reading room,
- * each sent on its own through the order form.
+ * The reader's basket in the header - on a phone in the bar at the window's
+ * bottom (`inBar`): a button carrying the number of records, opening the
+ * basket - one block per order, i.e. per archive and reading room, each sent on
+ * its own through the order form.
  *
  * Shown only where the deployment takes orders and the basket holds something:
  * a reader who never orders is not shown an empty basket on every page (the
- * old portal's behaviour). Unlike there it is present on a narrow screen too.
+ * old portal's behaviour). Unlike there it is present on a phone too.
  *
  * A dialog rather than a panel hung under the button: it holds links, selects
  * and buttons, needs the focus kept inside and returned afterwards, and has to
  * fit a phone - all of which a modal dialog already does.
  */
-export default function BasketButton() {
+export default function BasketButton({ inBar = false }: { inBar?: boolean }) {
   const styles = useStyles();
+  const barItem = useAppBarItemStyles();
   const { t } = useTranslation();
   const { data: config } = useUiConfig();
   const orders = useOrders();
@@ -185,22 +202,47 @@ export default function BasketButton() {
     setQuestion(undefined);
   }
 
+  // the name contains the visible number and, in the bar, the visible word too,
+  // so speech input can address it
+  const buttonName = t("orders.basket.button", { count });
+  const openBasket = () => {
+    setStatus("");
+    setOpen(true);
+  };
+
   return (
-    <div className={styles.wrapper}>
-      <Button
-        appearance="transparent"
-        icon={<Cart24Regular />}
-        className={styles.trigger}
-        // the name contains the visible number, so speech input can address it
-        aria-label={t("orders.basket.button", { count })}
-        {...restoreFocusTarget}
-        onClick={() => {
-          setStatus("");
-          setOpen(true);
-        }}
-      >
-        {count}
-      </Button>
+    <div className={inBar ? barItem.item : styles.wrapper}>
+      {inBar ? (
+        <Button
+          appearance="transparent"
+          icon={{
+            children: (
+              <span className={styles.countAnchor}>
+                <Cart24Regular />
+                <CounterBadge count={count} size="small" className={styles.count} />
+              </span>
+            ),
+            className: barItem.icon,
+          }}
+          className={barItem.button}
+          aria-label={buttonName}
+          {...restoreFocusTarget}
+          onClick={openBasket}
+        >
+          {t("orders.basket.short")}
+        </Button>
+      ) : (
+        <Button
+          appearance="transparent"
+          icon={<Cart24Regular />}
+          className={styles.trigger}
+          aria-label={buttonName}
+          {...restoreFocusTarget}
+          onClick={openBasket}
+        >
+          {count}
+        </Button>
+      )}
       {/* mounted only while open, like the page's other dialogs */}
       {open && (
       <Dialog

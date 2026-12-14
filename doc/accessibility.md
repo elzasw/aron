@@ -95,11 +95,16 @@ Architectural properties that carry most of the accessibility weight:
 - **Responsive layout** — on a small screen (narrower than 861 px **or shorter
   than 601 px** — a phone held sideways; `src/layout/breakpoints.ts` is the
   single definition) the search page stacks its sidebar above the results and
-  the header folds its section tabs into one menu button (a named button
-  opening a menu of links, still inside the main-navigation landmark, the
-  current section marked `aria-current`) so that a row of wrapped tabs does not
-  take a phone screen's height from the content (WCAG 1.4.10 reflow;
-  verification pending, see §4). The record page's panes each scroll on their
+  the header is the logo alone, so that a row of wrapped tabs does not take a
+  phone screen's height from the content (WCAG 1.4.10 reflow; verification
+  pending, see §4). The sections, the language and the order basket move to a
+  bar fixed at the window's bottom, within the thumb's reach: "Menu" at its
+  right end, a button inside the main-navigation landmark ("Main menu")
+  opening a menu of the section links (the current one marked
+  `aria-current`) and a "Language" group of radio items; the basket left of
+  it once it holds something. A page puts its own items at the bar's left,
+  as the record page does its views (`AppBar`), in a group named apart from
+  the navigation. The record page's panes each scroll on their
   own so the page itself does not, but **only on large screens**: on a small
   one the page shows one view at a time (see "Record page" in §4), and in the
   description the document scrolls again, because a viewport-tall frame at
@@ -213,7 +218,8 @@ medium viewports (861–1279 px) above it in one scrolling right column, since
 three side-by-side panes would squeeze the viewer into an unusable sliver
 with overlapping controls (1.4.10 reflow); on a small screen (narrow, or
 shorter than 601 px) it is a view of its own (see "Record page" below). The
-viewer's own page takes a whole viewport on a short screen, so that a phone
+viewer's own page takes the whole viewport above the bar at the bottom on a
+short screen, so that a phone
 held sideways shows the scan on every row once the header is scrolled away.
 Page-turn keys are scoped to the
 viewer itself when embedded (arrow keys must keep scrolling the description and
@@ -242,8 +248,9 @@ sighted reader which is which, and the server's label ("Fund",
 "Institution") is the link's accessible description, shown as a tooltip too.
 On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
 is dragged: the page shows one view at a time - the description, or the scan
-filling the screen above the bar - picked in a tab list ("Record views") in a
-bar fixed at the bottom. The tree opens from the same bar as a drawer filling
+filling the screen above the bar - picked in a tab list ("Record views") the
+page puts into the bar at the bottom, before the basket and the menu. The tree
+opens from the same bar as a drawer filling
 the screen above it but a narrow margin. A modal dialog would take the bar out
 of reach too, so the drawer is a dialog that is not modal, and the page holds
 the reader instead: while it is open everything but the drawer, the bar and
@@ -279,7 +286,8 @@ supplies (1.4.3).
 button whose name carries the record's; adding and removing are announced in a
 polite live region (4.1.3), a refusal as an alert beside the button. The
 basket button in the header names the number of records it shows (2.5.3) and
-is present on a narrow screen too. Basket, order form and the confirmations
+is present on a small screen too, in the bar at the bottom, where its name
+("Order basket: 1 record") also holds its visible word "Basket". Basket, order form and the confirmations
 are Fluent dialogs (focus trapped, Escape closes; the confirmations are alert
 dialogs). The focus is returned by hand where Fluent cannot do it: to the
 control that opened a nested dialog, or - when that control removed itself, as

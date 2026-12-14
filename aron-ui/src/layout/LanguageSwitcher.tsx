@@ -69,33 +69,16 @@ const useStyles = makeStyles({
  */
 export default function LanguageSwitcher({ localizations }: { localizations: string[] }) {
   const styles = useStyles();
-  const { t, i18n } = useTranslation();
-  const offered = useMemo(() => offeredLanguages(localizations), [localizations]);
-  const active = languageOf(i18n.language);
-
-  useEffect(() => {
-    // the reader's remembered (or browser-preferred) language may not be one
-    // this deployment offers - fall back to its first rather than show a
-    // language the server will not render text in
-    if (offered.length > 0 && !offered.some((language) => language === active)) {
-      setLanguage(offered[0]);
-    }
-  }, [offered, active]);
+  const { t } = useTranslation();
+  const { offered, active } = useOfferedLanguages(localizations);
 
   if (offered.length < 2) {
     return null;
   }
 
-  const onCheckedValueChange: MenuProps["onCheckedValueChange"] = (_event, data) => {
-    const chosen = data.checkedItems[0];
-    if (chosen !== undefined) {
-      setLanguage(chosen);
-    }
-  };
-
   return (
     <div className={styles.wrapper}>
-      <Menu checkedValues={{ language: [active] }} onCheckedValueChange={onCheckedValueChange}>
+      <Menu checkedValues={{ language: [active] }} onCheckedValueChange={chooseLanguage}>
         <MenuTrigger disableButtonEnhancement>
           <MenuButton
             className={styles.trigger}
@@ -113,20 +96,60 @@ export default function LanguageSwitcher({ localizations }: { localizations: str
           </MenuButton>
         </MenuTrigger>
         <MenuPopover>
-          {/* radio items, not plain ones: exactly one language is in effect and
-              the menu says which (role=menuitemradio + aria-checked) */}
           <MenuList>
-            {offered.map((language) => (
-              <MenuItemRadio key={language} name="language" value={language}>
-                <span className={styles.item}>
-                  <span lang={language}>{t(`nav.languageName.${language}`)}</span>
-                  <span className={styles.code}>{language.toUpperCase()}</span>
-                </span>
-              </MenuItemRadio>
-            ))}
+            <LanguageMenuItems offered={offered} />
           </MenuList>
         </MenuPopover>
       </Menu>
     </div>
   );
+}
+
+/**
+ * The languages offered here and the one in effect. The reader's remembered
+ * (or browser-preferred) language may not be one this deployment offers: it
+ * falls back to the first offered rather than show a language the server will
+ * not render text in.
+ */
+export function useOfferedLanguages(localizations: string[]): {
+  offered: string[];
+  active: string;
+} {
+  const { i18n } = useTranslation();
+  const offered = useMemo(() => offeredLanguages(localizations), [localizations]);
+  const active = languageOf(i18n.language);
+
+  useEffect(() => {
+    if (offered.length > 0 && !offered.some((language) => language === active)) {
+      setLanguage(offered[0]);
+    }
+  }, [offered, active]);
+
+  return { offered, active };
+}
+
+/** A menu's choice of language: give the menu `checkedValues={{ language: [active] }}`. */
+export const chooseLanguage: MenuProps["onCheckedValueChange"] = (_event, data) => {
+  const chosen = data.checkedItems[0];
+  if (chosen !== undefined) {
+    setLanguage(chosen);
+  }
+};
+
+/**
+ * The offered languages as a menu's radio items, not plain ones: exactly one
+ * language is in effect and the menu says which (role=menuitemradio +
+ * aria-checked).
+ */
+export function LanguageMenuItems({ offered }: { offered: string[] }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  return offered.map((language) => (
+    <MenuItemRadio key={language} name="language" value={language}>
+      <span className={styles.item}>
+        <span lang={language}>{t(`nav.languageName.${language}`)}</span>
+        <span className={styles.code}>{language.toUpperCase()}</span>
+      </span>
+    </MenuItemRadio>
+  ));
 }

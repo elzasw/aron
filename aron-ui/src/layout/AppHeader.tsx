@@ -1,18 +1,7 @@
-import {
-  Button,
-  Menu,
-  MenuItemLink,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  makeStyles,
-  mergeClasses,
-  tokens,
-} from "@fluentui/react-components";
-import { Navigation24Regular } from "@fluentui/react-icons";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink, useHref, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { logoUrl } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import { MenuItem } from "../api/generated";
@@ -26,11 +15,12 @@ import useMediaQuery from "./useMediaQuery";
 export { PRIMARY_DARK, PRIMARY_MAIN } from "./palette";
 
 /**
- * On a small screen the section tabs give way to one menu button (the old
- * portal's hamburger): a row of tabs wrapped into two or three lines would take
- * a phone screen's height from the content - held sideways, the wrap alone
- * costs a third of it. The same bands as the pages stack on. A JS decision,
- * because it changes what is rendered.
+ * On a small screen the header is the logo alone: the sections, the basket
+ * and the language go to the bar at the window's bottom (AppBar), within the
+ * thumb's reach while the header scrolls away - and a row of tabs wrapped into
+ * two or three lines would take a phone screen's height from the content. The
+ * same bands as the pages stack on. A JS decision, because it changes what is
+ * rendered.
  */
 const COMPACT_QUERY = STACKED;
 
@@ -105,35 +95,6 @@ const useStyles = makeStyles({
   navItemActive: {
     backgroundColor: PRIMARY_MAIN,
   },
-  compactNav: {
-    display: "flex",
-    alignItems: "center",
-    marginLeft: "auto",
-  },
-  compactTrigger: {
-    color: "#ffffff",
-    minWidth: "40px",
-    ":hover": {
-      backgroundColor: PRIMARY_MAIN,
-      color: "#ffffff",
-    },
-    ":hover:active": {
-      backgroundColor: PRIMARY_MAIN,
-      color: "#ffffff",
-    },
-    // the focus ring must stay visible against the dark header
-    ":focus-visible": {
-      outline: "2px solid #ffffff",
-      outlineOffset: "2px",
-    },
-  },
-  // the section's accent colour, which the tabs carry as their underline
-  swatch: {
-    display: "inline-block",
-    width: "12px",
-    height: "12px",
-    borderRadius: tokens.borderRadiusSmall,
-  },
 });
 
 /**
@@ -169,91 +130,20 @@ export default function AppHeader() {
             heading is its h1, so the portal name must not take that role */}
         {!logoFailed && <span className={styles.screenReaderOnly}>{name}</span>}
       </Link>
-      {compact ? (
-        menuItems.length > 0 && <CompactMenu items={menuItems} />
-      ) : (
-        <nav className={styles.nav} aria-label={t("nav.main")}>
-          {menuItems.map((item) => (
-            <HeaderMenuItem key={item.code} item={item} />
-          ))}
-        </nav>
-      )}
-      {/* the reader's order basket: present only where the deployment takes
-          orders and something has been put in */}
-      <BasketButton />
-      <LanguageSwitcher localizations={config?.localizations ?? []} />
-    </header>
-  );
-}
-
-/**
- * The same menu as one button on a narrow viewport: the sections as menu
- * links, each with its accent colour as a swatch where the tab had an
- * underline. Still the page's main navigation landmark.
- */
-function CompactMenu({ items }: { items: MenuItem[] }) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  return (
-    <nav className={styles.compactNav} aria-label={t("nav.main")}>
-      <Menu>
-        <MenuTrigger disableButtonEnhancement>
-          <Button
-            appearance="transparent"
-            icon={<Navigation24Regular />}
-            aria-label={t("nav.main")}
-            className={styles.compactTrigger}
-          />
-        </MenuTrigger>
-        <MenuPopover>
-          <MenuList>
-            {items.map((item) => (
-              <CompactMenuItem key={item.code} item={item} />
+      {!compact && (
+        <>
+          <nav className={styles.nav} aria-label={t("nav.main")}>
+            {menuItems.map((item) => (
+              <HeaderMenuItem key={item.code} item={item} />
             ))}
-          </MenuList>
-        </MenuPopover>
-      </Menu>
-    </nav>
-  );
-}
-
-function CompactMenuItem({ item }: { item: MenuItem }) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const section = SECTIONS[item.code];
-  const route = item.url === undefined ? section.route : undefined;
-  // the router's own href, so the link is right under a deployment prefix too
-  const href = useHref(route ?? "/");
-  const swatch = (
-    <span
-      aria-hidden="true"
-      className={styles.swatch}
-      style={{ backgroundColor: item.color ?? section.defaultColor }}
-    />
-  );
-  if (route === undefined) {
-    return (
-      <MenuItemLink href={item.url ?? ""} icon={swatch}>
-        {t(section.labelKey)}
-      </MenuItemLink>
-    );
-  }
-  const active = pathname === route || pathname.startsWith(`${route}/`);
-  return (
-    <MenuItemLink
-      href={href}
-      icon={swatch}
-      aria-current={active ? "page" : undefined}
-      onClick={(event) => {
-        // an in-app destination goes through the router, like the tabs
-        event.preventDefault();
-        void navigate(route);
-      }}
-    >
-      {t(section.labelKey)}
-    </MenuItemLink>
+          </nav>
+          {/* the reader's order basket: present only where the deployment
+              takes orders and something has been put in */}
+          <BasketButton />
+          <LanguageSwitcher localizations={config?.localizations ?? []} />
+        </>
+      )}
+    </header>
   );
 }
 

@@ -28,8 +28,9 @@ A new reader interface
 ======================
 
 The web interface is rewritten. It is **responsive** — on a narrow screen the
-search page stacks its sidebar, the header folds its section tabs and the
-record page shows one view at a time — and
+search page stacks its sidebar, the header's sections, language and basket
+move to a bar at the bottom, within the thumb's reach, and the record page
+shows one view at a time — and
 built to be **accessible** (keyboard operation, ARIA labeling, WCAG 2.1 AA as
 the target), because the public-sector bodies that deploy the portal are legally
 required to publish an accessible site. What the reader sees:
