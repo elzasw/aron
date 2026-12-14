@@ -163,6 +163,8 @@ const DESCRIPTION_CONTAINER = "aron-description";
 const WIDE_DESCRIPTION_MIN = 520;
 const WIDE_DESCRIPTION = `@container ${DESCRIPTION_CONTAINER} (min-width: ${WIDE_DESCRIPTION_MIN}px)`;
 const LABEL_COLUMNS = "minmax(160px, 240px) 1fr";
+/** The described material's own text, set apart from the portal's labels; system fonts only, each with Czech glyphs. */
+const VALUE_FONT = `Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, "Noto Serif", serif`;
 /**
  * The tree separator's grab area beside a folded description, whose strip is
  * a button: up to the strip's icons, which stay the strip's to click.
@@ -604,6 +606,7 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase300,
   },
   groupedSummary: {
+    fontFamily: VALUE_FONT,
     fontWeight: tokens.fontWeightSemibold,
     overflowWrap: "anywhere",
   },
@@ -621,6 +624,7 @@ const useStyles = makeStyles({
   },
   itemValue: {
     margin: 0,
+    fontFamily: VALUE_FONT,
     minWidth: 0,
     overflowWrap: "anywhere",
   },
