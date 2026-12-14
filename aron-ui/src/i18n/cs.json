@@ -131,6 +131,7 @@
     "treeCollapse": "Sbalit {{name}}",
     "treeMoreBefore": "Načíst předchozí",
     "treeMoreAfter": "Načíst další",
+    "treeShowSelected": "Zobrazit otevřený záznam",
     "showAll": "Zobrazit všechny ({{count}})",
     "hide": "Skrýt",
     "findRelated": "Najít související",

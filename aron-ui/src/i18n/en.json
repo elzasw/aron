@@ -125,6 +125,7 @@
     "treeCollapse": "Collapse {{name}}",
     "treeMoreBefore": "Load previous",
     "treeMoreAfter": "Load more",
+    "treeShowSelected": "Show the open record",
     "showAll": "Show all ({{count}})",
     "hide": "Hide",
     "findRelated": "Find related",
