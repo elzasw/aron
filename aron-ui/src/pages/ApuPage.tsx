@@ -344,7 +344,7 @@ const useStyles = makeStyles({
     // lays over the tree
     isolation: "isolate",
   },
-  // stacked, the panes sit above each other and there is no width to drag
+  // stacked, one view shows at a time and there is no width to drag
   splitter: {
     [media(STACKED)]: {
       display: "none",
@@ -444,7 +444,6 @@ const useStyles = makeStyles({
   foldedPaneIcon: {
     display: "flex",
   },
-  // the description: the pane that scrolls when a record is long
   // the previous record while the next one loads; the delay keeps a quick
   // answer from flickering
   loadingNext: {
@@ -453,8 +452,9 @@ const useStyles = makeStyles({
     transitionDuration: tokens.durationNormal,
     transitionDelay: "200ms",
   },
-  // the scroll area runs to the window's edge, its scrollbar there rather
-  // than mid-screen; the text inside keeps a readable measure (rootContent)
+  // the description, the pane that scrolls when a record is long: its scroll
+  // area runs to the window's edge, its scrollbar there rather than
+  // mid-screen; the text inside keeps a readable measure (rootContent)
   root: {
     display: "flex",
     flexDirection: "column",
@@ -1124,7 +1124,6 @@ export default function ApuPage() {
   // element starts at its top - the reader never opens a record halfway down
   // because the previous one was scrolled
   const description = (
-    // keyed by record: another one starts scrolled to its top
     <div
       key={data.uuid}
       className={mergeClasses(
@@ -1345,10 +1344,6 @@ function FundHeader({ references }: { references: RefItem[] }) {
 }
 
 /**
- * What the reader can do with the record: find related records, cite it, order
- * it. Each is named with the record, so it reads right wherever it stands.
- */
-/**
  * Whether the description is wide (WIDE_DESCRIPTION), for what lies outside it
  * and so cannot ask the container query. A hidden description has no width and
  * keeps its last answer.
@@ -1391,6 +1386,10 @@ function ActionButton({ label, labelled, ...props }: ButtonProps & { label: stri
   );
 }
 
+/**
+ * What the reader can do with the record: find related records, cite it, order
+ * it. Each is named with the record, so it reads right wherever it stands.
+ */
 function RecordActions({
   data,
   className,
