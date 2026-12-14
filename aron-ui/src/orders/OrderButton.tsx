@@ -1,4 +1,5 @@
-import { makeStyles, Text, tokens } from "@fluentui/react-components";
+import { Button, makeStyles, Text, tokens } from "@fluentui/react-components";
+import { Cart20Regular, Delete20Regular } from "@fluentui/react-icons";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,9 +31,6 @@ export interface Props {
 
   /** The record's name, for the button's accessible name. */
   name: string;
-
-  /** The surface of the neighbouring actions, so the row reads as one. */
-  className?: string;
 }
 
 /**
@@ -46,7 +44,7 @@ export interface Props {
  * nothing half-described ever reaches the basket - the reader is told on the
  * spot instead of at the moment of sending.
  */
-export default function OrderButton({ uuid, name, className }: Props) {
+export default function OrderButton({ uuid, name }: Props) {
   const { t } = useTranslation();
   const styles = useStyles();
   const lang = useApiLanguage();
@@ -83,15 +81,17 @@ export default function OrderButton({ uuid, name, className }: Props) {
 
   return (
     <>
-      <button
-        type="button"
-        className={className}
+      {/* ordering is the record's call to action; once ordered, taking it out
+          again is not */}
+      <Button
+        appearance={inBasket ? "secondary" : "primary"}
+        icon={inBasket ? <Delete20Regular /> : <Cart20Regular />}
         aria-label={t(inBasket ? "orders.removeFor" : "orders.addFor", { name })}
         disabled={add.isPending}
         onClick={toggle}
       >
         {t(inBasket ? "orders.remove" : "orders.add")}
-      </button>
+      </Button>
       <span role="status" aria-live="polite" className={styles.status}>
         {status}
       </span>
