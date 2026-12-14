@@ -434,7 +434,9 @@ statement must cover these, because the platform cannot decide them:
 - **Primary colour** — configurable per deployment (`primaryColor`). The portal
   puts white text and icons on it, so the deployment that changes it owns the
   contrast: 4.5:1 for the header's text, 3:1 for large text and UI components
-  (the default palette meets both).
+  (the default palette meets both). Its `main` shade is also the UI theme's
+  brand colour: links are drawn in it, slightly darkened, on white, so a light
+  primary colour fails the 4.5:1 of link text as well.
 - **Section accent colours** — configurable per deployment (`menu` colours).
   They are used as a 4 px underline while the active item is also marked by its
   background, so they are not the sole indicator, but a deployment picking
