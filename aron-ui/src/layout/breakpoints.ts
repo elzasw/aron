@@ -19,8 +19,6 @@ export const THREE_PANES_MIN_WIDTH = 1280;
 export const STACKED = `(max-width: ${STACK_MAX_WIDTH}px), (max-height: ${STACK_MAX_HEIGHT}px)`;
 /** Short, whatever the width - where a stacked pane may take the whole viewport height. */
 export const SHORT = `(max-height: ${STACK_MAX_HEIGHT}px)`;
-/** Narrow but tall: a phone held upright. Disjoint from SHORT, so the two never cascade. */
-export const NARROW_TALL = `(max-width: ${STACK_MAX_WIDTH}px) and (min-height: ${STACK_MAX_HEIGHT + 1}px)`;
 /** Wide and tall enough for panes side by side. */
 export const SIDE_BY_SIDE = `(min-width: ${STACK_MAX_WIDTH + 1}px) and (min-height: ${STACK_MAX_HEIGHT + 1}px)`;
 /** Side by side, but not wide enough for three panes. */
