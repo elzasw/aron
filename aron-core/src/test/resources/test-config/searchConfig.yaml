@@ -1,3 +1,7 @@
+# the other sections keep the built-in default, dating ascending
+defaultSort:
+  ENTITY: NAME
+
 facets:
   # no when-condition = applies to every apuType
   - type: ENUM

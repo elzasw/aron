@@ -253,12 +253,15 @@ consumers that process datings rather than display them.
 searchConfig.yaml
 =================
 
-Two concerns, both deployment-specific:
+Three concerns, all deployment-specific:
 
 - ``facets:`` — which search filters each portal section offers, their type
   (``FULLTEXT``, ``ENUM``, ``MULTI_REF``, ``UNITDATE``, …), labels, ordering
   and display rules;
-- ``relevance:`` — the fulltext ranking weights (see :doc:`search`).
+- ``relevance:`` — the fulltext ranking weights (see :doc:`search`);
+- ``defaultSort:`` — a section's order, or that of all of them, when browsing
+  without a query (see
+  :doc:`search`, "Result ordering").
 
 Changes take effect after a restart; **no reindex is required**.
 

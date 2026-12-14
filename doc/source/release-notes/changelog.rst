@@ -11,6 +11,13 @@ installs, the date is its release date.
 Unreleased
 ----------
 
+- Changed: browsing without a query lists the oldest records first, records
+  without a dating last; it used to be alphabetical. A section, or with its
+  ``DEFAULT`` key all of them, can keep another order with the new
+  ``defaultSort:`` map of ``searchConfig.yaml`` (:doc:`../admin/search`,
+  "Result ordering"). A query is still ranked by
+  relevance. The search response names the order applied as ``sort``.
+  **config** **api**
 - New: orders of archival records, as in the old portal - "Order" on a
   record's page, a basket in the header and an order form per archive. Off
   unless ``webResources.order`` names an ``order.yaml`` - the shipped

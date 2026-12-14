@@ -62,6 +62,7 @@ import cz.aron.test.api.v1.model.MenuItem;
 import cz.aron.test.api.v1.model.MenuItemCode;
 import cz.aron.test.api.v1.model.LinkTile;
 import cz.aron.test.api.v1.model.SearchTile;
+import cz.aron.test.api.v1.model.SortMode;
 import cz.aron.test.api.v1.model.SystemInfo;
 import cz.aron.test.api.v1.model.TileGroup;
 import cz.aron.test.api.v1.model.TileKind;
@@ -462,6 +463,30 @@ class NewApiV1Test extends AbstractTest {
 		// a fully matching query stays strict
 		request.setQuery("Testovací");
 		assertThat(new SearchApi(v1ApiClient()).searchSearch(request).getQueryMode()).isEqualTo(QueryMode.STRICT);
+	}
+
+	@Test
+	void theResponseSaysWhichOrderAutoChose() {
+		var search = new SearchApi(v1ApiClient());
+
+		// no query: the general search and an unconfigured section list the
+		// oldest first, a section with its own default (test searchConfig) keeps it
+		var browse = new ApuSearchRequest();
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.DATE_ASC);
+		browse.setApuType(ApuType.FUND);
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.DATE_ASC);
+		browse.setApuType(ApuType.ENTITY);
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.NAME);
+
+		// a query ranks by relevance whatever the section's default
+		var query = new ApuSearchRequest();
+		query.setApuType(ApuType.ENTITY);
+		query.setQuery("Testovací");
+		assertThat(search.searchSearch(query).getSort()).isEqualTo(SortMode.RELEVANCE);
+
+		// a requested order is echoed as it was asked for
+		query.setSort(SortMode.DATE_DESC);
+		assertThat(search.searchSearch(query).getSort()).isEqualTo(SortMode.DATE_DESC);
 	}
 
 	@Test

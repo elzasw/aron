@@ -18,6 +18,15 @@
 #   kombinace s podřízenými podmínkami, musí platit ve stejném partu
 #   Obsluhuje pouze staré API, nový portál tuto fazetu nezobrazuje.
 #
+# Výchozí řazení výsledků, když čtenář nezadá hledaný text (s textem se vždy
+# řadí podle relevance). Klíčem je typ APU, hodnotou NAME, NAME_DESC, DATE_ASC
+# nebo DATE_DESC. Klíč DEFAULT platí pro obecné vyhledávání a pro typy, které
+# tu nejsou; bez něj se řadí podle datace vzestupně, záznamy bez datace na
+# konci. Čtenář si může řazení kdykoli změnit.
+#defaultSort:
+#  DEFAULT: DATE_ASC
+#  ENTITY: NAME
+#
 facets:
   # Nazev AS
   # Zdroj je text

@@ -687,6 +687,7 @@ components:
         - total
         - totalRelation
         - queryMode
+        - sort
         - items
       properties:
         total:
@@ -707,6 +708,12 @@ components:
             STRICT = every query word had to match. RELAXED = the strict query had no
             hits and the server automatically retried with any-word matching - the UI
             labels such results.
+        sort:
+          allOf:
+            - $ref: '#/components/schemas/SortMode'
+          description: |-
+            The order the items are in: the requested mode, or what AUTO resolved
+            to - never AUTO itself, so a client can show the order it got.
         items:
           type: array
           items:

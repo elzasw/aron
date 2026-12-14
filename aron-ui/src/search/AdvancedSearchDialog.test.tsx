@@ -12,6 +12,7 @@ import {
   FacetType,
   FilterKind,
   QueryMode,
+  SortMode,
   TotalRelation,
 } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
@@ -34,6 +35,7 @@ const RESPONSE: ApuSearchResponse = {
   total: 7,
   totalRelation: TotalRelation.Eq,
   queryMode: QueryMode.Strict,
+  sort: SortMode.DateAsc,
   items: [],
   facets: [
     {

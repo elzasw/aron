@@ -130,12 +130,11 @@ const useStyles = makeStyles({
 });
 
 /**
- * URL `sort` values. The empty string sends no `sort` parameter, i.e. the
- * contract's AUTO: relevance with a query, name without one. Both are what
- * RELEVANCE itself yields - with nothing scored, its name tie-break decides -
- * so the two share this single entry, labelled as relevance.
+ * URL `sort` values. Without one the request asks for the contract's AUTO -
+ * relevance with a query, the section's configured default without - and the
+ * answer names the order chosen, so the list shows the one the results are in.
  */
-const SORT_OPTIONS = ["", "NAME", "NAME_DESC", "DATE_ASC", "DATE_DESC"] as const;
+const SORT_OPTIONS = ["RELEVANCE", "NAME", "NAME_DESC", "DATE_ASC", "DATE_DESC"] as const;
 
 /**
  * The part of a search answer that describes the whole matching set rather
@@ -168,8 +167,11 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const size = Math.max(1, Math.min(100, Number(params.get("s")) || 10));
   const filterParam = params.get("f");
   const filters = useMemo(() => parseFilters(filterParam), [filterParam]);
-  // unset = AUTO: the server picks relevance with a query, name without
-  const sortParam = params.get("sort") ?? "";
+  // unset = AUTO: the server picks relevance with a query, the section's default
+  // without; a value that names no order (a hand-edited URL) counts as unset
+  const requestedSort = params.get("sort") ?? "";
+  const sortIsKnown = (SORT_OPTIONS as readonly string[]).includes(requestedSort);
+  const sortParam = sortIsKnown ? requestedSort : "";
   const lang = useApiLanguage();
   const [queryInput, setQueryInput] = useState(query);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -275,6 +277,12 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
     bucketLabel(resultOf(facetCode), value) ??
     queryClient.getQueryData(apuNameQuery(value).queryKey);
   const isApplicable = (def: FacetDef) => facetIsApplicable(def, filters, labelOf);
+
+  const shownSort = sortParam || search.data?.sort;
+  // without a query nothing is ranked, so "best match" would be the name order
+  // under another label - offered only when it is what the list shows
+  const relevanceOffered = query !== "" || shownSort === "RELEVANCE";
+  const sortOptions = SORT_OPTIONS.filter((option) => option !== "RELEVANCE" || relevanceOffered);
 
   // A facet that waits for another facet's selection loses its own constraint
   // when that selection goes: the reader removed what it stood on, so leaving it
@@ -451,12 +459,18 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
                   <label htmlFor="search-sort">{t("search.sortLabel")}</label>
                   <Select
                     id="search-sort"
-                    value={sortParam}
-                    onChange={(_, data) => update({ sort: data.value || null, p: null })}
+                    value={shownSort}
+                    onChange={(_, data) => {
+                      // relevance is only offered with a query, where it is the
+                      // automatic order: leaving the URL without one lets a later
+                      // query-less view fall back to the section's default
+                      const automatic = data.value === "RELEVANCE";
+                      update({ sort: automatic ? null : data.value, p: null });
+                    }}
                   >
-                    {SORT_OPTIONS.map((option) => (
+                    {sortOptions.map((option) => (
                       <option key={option} value={option}>
-                        {t(`search.sort.${option || "RELEVANCE"}`)}
+                        {t(`search.sort.${option}`)}
                       </option>
                     ))}
                   </Select>

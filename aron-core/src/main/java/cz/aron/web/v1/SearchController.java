@@ -106,6 +106,8 @@ public class SearchController implements SearchApi {
 
 	private final DeploymentImages deploymentImages;
 
+	private final DefaultSorts defaultSorts;
+
 	/**
 	 * Whether hits carry their stored structured presentation. {@code AUTO} (the
 	 * default) attaches it to every hit that has one - availability is data, not
@@ -132,6 +134,7 @@ public class SearchController implements SearchApi {
 			IndexingService indexingService,
 			RelevanceService relevanceService, PresentationLocales presentationLocales, ApuService apuService,
 			ApuEntityRepository apuEntityRepository, ResultLayoutLoader resultLayoutLoader, DeploymentImages deploymentImages,
+			DefaultSorts defaultSorts,
 			@Value("${search.structured-results:AUTO}") String structuredResults,
 			@Value("${search.max-window:10000}") int maxWindow,
 			@Value("${search.track-total-hits-up-to:10000}") int totalUpToDefault,
@@ -146,6 +149,7 @@ public class SearchController implements SearchApi {
 		this.apuEntityRepository = apuEntityRepository;
 		this.resultLayoutLoader = resultLayoutLoader;
 		this.deploymentImages = deploymentImages;
+		this.defaultSorts = defaultSorts;
 		this.structuredResults = parseStructuredResults(structuredResults);
 		this.maxWindow = maxWindow;
 		this.totalUpToDefault = totalUpToDefault;
@@ -244,7 +248,7 @@ public class SearchController implements SearchApi {
 			throw badRequest("from + size must not exceed " + maxWindow + ".");
 		}
 		RelevancePlan plan = relevanceService.plan(blankToNull(request.getQuery()));
-		var sort = resolveSort(request.getSort(), plan);
+		var sort = resolveSort(request.getSort(), plan, request.getApuType());
 		String apuType = request.getApuType() != null ? request.getApuType().getValue() : null;
 
 		QueryMode queryMode = QueryMode.STRICT;
@@ -276,7 +280,7 @@ public class SearchController implements SearchApi {
 				result.totalRelation() == ApuSearchResult.TotalRelation.EQ
 						? TotalRelation.EQ
 						: TotalRelation.GTE,
-				queryMode, items);
+				queryMode, SortMode.fromValue(sort.name()), items);
 		if (!withFacets) {
 			// absent, not empty: the client told us it keeps its own
 			response.setFacets(null);
@@ -355,11 +359,11 @@ public class SearchController implements SearchApi {
 		return requested != null ? Math.min(requested, totalUpToMax) : totalUpToDefault;
 	}
 
-	/** AUTO resolves server-side: relevance with a query, name otherwise (§4.4). */
-	private static ApuSearchQuery.SortMode resolveSort(SortMode requested, RelevancePlan plan) {
+	/** AUTO resolves server-side: relevance with a query, the section's default otherwise (§4.4). */
+	private ApuSearchQuery.SortMode resolveSort(SortMode requested, RelevancePlan plan, ApuType apuType) {
 		SortMode mode = requested != null ? requested : SortMode.AUTO;
 		return switch (mode) {
-			case AUTO -> plan != null ? ApuSearchQuery.SortMode.RELEVANCE : ApuSearchQuery.SortMode.NAME;
+			case AUTO -> plan != null ? ApuSearchQuery.SortMode.RELEVANCE : defaultSorts.forType(apuType);
 			case RELEVANCE -> ApuSearchQuery.SortMode.RELEVANCE;
 			case NAME -> ApuSearchQuery.SortMode.NAME;
 			case NAME_DESC -> ApuSearchQuery.SortMode.NAME_DESC;

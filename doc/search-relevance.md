@@ -370,7 +370,7 @@ server-side rule visible in the contract instead of hiding it behind absence.
 
 | mode | sort keys (in order) | missing values |
 |---|---|---|
-| `AUTO` | resolves to RELEVANCE when a query is present, NAME otherwise | — |
+| `AUTO` | resolves to RELEVANCE when a query is present, otherwise to the section's `defaultSort` (searchConfig.yaml), else its `DEFAULT` key, else DATE_ASC | — |
 | `RELEVANCE` | score desc, `nameSort` asc, `uuid` asc | — |
 | `NAME` | `nameSort` asc, `uuid` asc | name last |
 | `NAME_DESC` | `nameSort` desc, `uuid` asc | name last |

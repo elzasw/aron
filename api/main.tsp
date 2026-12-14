@@ -693,7 +693,11 @@ model ApuSearchRequest {
  * always sort last.
  */
 enum SortMode {
-	/** The server decides: RELEVANCE when a query is present, NAME otherwise. */
+	/**
+	 * The server decides: RELEVANCE when a query is present, otherwise the
+	 * default the deployment configures for the section, or for the general
+	 * search - DATE_ASC when it configures none.
+	 */
 	AUTO,
 
 	/** Best match first; ties in Czech-alphabetical order. */
@@ -860,6 +864,12 @@ model ApuSearchResponse {
 	 * labels such results.
 	 */
 	queryMode: QueryMode;
+
+	/**
+	 * The order the items are in: the requested mode, or what AUTO resolved
+	 * to - never AUTO itself, so a client can show the order it got.
+	 */
+	sort: SortMode;
 
 	items: ApuSearchItem[];
 

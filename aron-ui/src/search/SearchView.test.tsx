@@ -14,6 +14,7 @@ import {
   FilterKind,
   QueryMode,
   type RefFacetResult,
+  SortMode,
   TotalRelation,
 } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
@@ -32,6 +33,7 @@ const RESPONSE: ApuSearchResponse = {
   total: 4,
   totalRelation: TotalRelation.Eq,
   queryMode: QueryMode.Strict,
+  sort: SortMode.DateAsc,
   items: [
     {
       uuid: "u-1",
@@ -208,6 +210,71 @@ describe("SearchView, general search", () => {
     // the sort reorders the whole list, so it is offered at its head only
     expect(screen.getAllByRole("combobox", { name: "Sort by:" })).toHaveLength(1);
     expect(within(pagerAbove()).getByRole("combobox", { name: "Sort by:" })).toBeInTheDocument();
+  });
+
+  it("shows the order the server chose, and offers best match only with a query", async () => {
+    // no sort in the URL: the request leaves the choice to the server, whose
+    // answer says which order the results are in
+    const browsing = renderGeneralSearch();
+    const browsingSort = await screen.findByRole("combobox", { name: "Sort by:" });
+    expect(searchSearch).toHaveBeenLastCalledWith({
+      apuSearchRequest: expect.objectContaining({ sort: undefined }),
+    });
+    expect(browsingSort).toHaveValue(SortMode.DateAsc);
+    // nothing is ranked without a query
+    expect(within(browsingSort).queryByRole("option", { name: "Best match" })).not.toBeInTheDocument();
+    browsing.unmount();
+
+    response = { ...RESPONSE, sort: SortMode.Relevance };
+    renderGeneralSearch("/apu?q=Pardubice");
+    const querySort = await screen.findByRole("combobox", { name: "Sort by:" });
+    await waitFor(() => expect(querySort).toHaveValue(SortMode.Relevance));
+    expect(within(querySort).getByRole("option", { name: "Best match" })).toBeInTheDocument();
+  });
+
+  it("asks for the order the reader picks", async () => {
+    renderGeneralSearch();
+    const sort = await screen.findByRole("combobox", { name: "Sort by:" });
+
+    await userEvent.selectOptions(sort, "Name A–Z");
+
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith({
+        apuSearchRequest: expect.objectContaining({ sort: SortMode.Name }),
+      }),
+    );
+    expect(sort).toHaveValue(SortMode.Name);
+  });
+
+  it("goes back to the automatic order when the reader picks best match", async () => {
+    response = { ...RESPONSE, sort: SortMode.Relevance };
+    renderGeneralSearch("/apu?q=Pardubice");
+    const sort = await screen.findByRole("combobox", { name: "Sort by:" });
+    await userEvent.selectOptions(sort, "Name A–Z");
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith({
+        apuSearchRequest: expect.objectContaining({ sort: SortMode.Name }),
+      }),
+    );
+
+    await userEvent.selectOptions(sort, "Best match");
+
+    // pinned, it would outlast the query and label the name order "best match"
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith({
+        apuSearchRequest: expect.objectContaining({ sort: undefined }),
+      }),
+    );
+  });
+
+  it("leaves the order to the server when the URL names none it knows", async () => {
+    renderGeneralSearch("/apu?sort=AUTO");
+    const sort = await screen.findByRole("combobox", { name: "Sort by:" });
+
+    expect(searchSearch).toHaveBeenLastCalledWith({
+      apuSearchRequest: expect.objectContaining({ sort: undefined }),
+    });
+    await waitFor(() => expect(sort).toHaveValue(SortMode.DateAsc));
   });
 
   it("offers no pager below a search that found nothing", async () => {

@@ -129,15 +129,32 @@ Result ordering
      - Alphabetical order of the described material's language
        (``search.content-locale``) — with the default ``cs-CZ`` the Czech
        alphabet (``č`` after ``c``, ``ch`` after ``h``); records without a
-       name come last. The default when browsing without a query. Every
-       visitor sees the same order, whatever language their browser asks
-       for: the order is a property of the catalogue, not of the reader.
+       name come last. Every visitor sees the same order, whatever language
+       their browser asks for: the order is a property of the catalogue, not
+       of the reader.
    * - dating (ascending, descending)
      - By the earliest (ascending) or latest (descending) dating of the
-       record; records without any dating always come last.
+       record; records without any dating always come last. Ascending is the
+       default when browsing without a query.
 
 Paging is stable under every ordering — a record never moves between pages
 while the user browses an unchanged index.
+
+A section can browse in another order: the ``defaultSort:`` map of
+``searchConfig.yaml`` names one per record type, and its ``DEFAULT`` key one
+for the general search and every record type the map leaves out. It applies
+only without a query — a query is always ranked by relevance first — and the
+reader can still pick any order. ``RELEVANCE`` is no choice here, since
+nothing is ranked without a query. Changes take effect after a restart.
+
+.. code-block:: yaml
+
+   defaultSort:
+     DEFAULT: NAME         # the general search and the types not listed
+     ENTITY: NAME          # persons and corporate bodies alphabetically
+     FUND: DATE_DESC       # NAME, NAME_DESC, DATE_ASC or DATE_DESC
+
+An unknown record type or order stops the startup with the entry named.
 
 How ranking works
 =================
