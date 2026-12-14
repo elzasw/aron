@@ -1,6 +1,7 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
-import { Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes, useNavigate } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apuApi } from "../api/client";
 import {
   ApuType,
   DetailItemKind,
@@ -216,20 +217,36 @@ describe("ApuPage with digital objects", () => {
     const { container } = renderRecord("rec");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });
     fireEvent.click(screen.getByRole("button", { name: "Hide the archival description column" }));
-    // folded: the pane is gone, the separator rests, only the expand chevron remains
+    // folded: the pane is gone, the separator rests, a strip in its place
     expect(screen.queryByRole("separator", { name: "Width of the archival description column" }))
       .toBeNull();
-    const expand = screen.getByRole("button", { name: "Show the archival description column" });
-    fireEvent.click(expand);
-    screen.getByRole("separator", { name: "Width of the archival description column" });
     await expectNoA11yViolations(container);
+    fireEvent.click(screen.getByRole("button", { name: "Show the archival description column" }));
+    screen.getByRole("separator", { name: "Width of the archival description column" });
+    expect(screen.queryByRole("button", { name: "Show the archival description column" }))
+      .toBeNull();
   });
 
-  it("keeps the plain two-pane layout for a record without them", async () => {
-    renderRecord("plain");
-    await screen.findByRole("heading", { level: 1, name: "Privilegia" });
-    expect(screen.queryByRole("toolbar")).toBeNull();
-    expect(screen.queryByRole("application")).toBeNull();
+  it("keeps the description's column for a record without them, with nothing to fold", async () => {
+    // folded on a record with a scan: without one, there is nothing to fold it for
+    localStorage.setItem("aron.descriptionCollapsed", "true");
+    try {
+      const { container } = renderRecord("plain");
+      await screen.findByRole("heading", { level: 1, name: "Privilegia" });
+      expect(screen.queryByRole("toolbar")).toBeNull();
+      expect(screen.queryByRole("application")).toBeNull();
+      // as wide as beside a scan, and as adjustable
+      screen.getByRole("separator", { name: "Width of the archival description column" });
+      expect(
+        screen.queryByRole("button", { name: "Hide the archival description column" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Show the archival description column" }),
+      ).toBeNull();
+      await expectNoA11yViolations(container);
+    } finally {
+      localStorage.removeItem("aron.descriptionCollapsed");
+    }
   });
 
   it("keeps the scan on screen where three panes cannot fit: viewer above the description", async () => {
@@ -255,7 +272,9 @@ describe("ApuPage with digital objects", () => {
     setViewport(1440, 400);
     const { container } = renderRecord("rec");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });
-    // the scan stays embedded, but there is no column beside it to drag or fold
+    // the scan is a view of its own, picked from the bar, with no column
+    // beside it to drag or fold
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     screen.getByRole("toolbar", { name: "Viewer controls" });
     expect(
       screen.queryByRole("separator", { name: "Width of the archival description column" }),
@@ -313,6 +332,50 @@ describe("ApuPage with digital objects", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("puts the record's actions in its column's header row, or under its name without one", async () => {
+    const { unmount } = renderRecord("plain");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Privilegia" });
+    const inRow = screen.getByRole("link", { name: "Find records related to Privilegia" });
+    expect(inRow.closest("header")).toBeNull();
+    expect(inRow.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    // the middle arrangement gives the description no column, so no row either
+    setViewportWidth(1024);
+    renderRecord("plain");
+    const named = await screen.findByRole("heading", { level: 1, name: "Privilegia" });
+    const underName = screen.getByRole("link", { name: "Find records related to Privilegia" });
+    expect(named.compareDocumentPosition(underName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the header row's actions as icons while the description is narrow, named all along", async () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // the width the description's rows switch at
+    let descriptionWidth = 400;
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => descriptionWidth);
+    try {
+      renderRecord("plain");
+      await screen.findByRole("heading", { level: 1, name: "Privilegia" });
+      const related = () => screen.getByRole("link", { name: "Find records related to Privilegia" });
+      await waitFor(() => expect(related()).not.toHaveTextContent("Find related"));
+
+      descriptionWidth = 520;
+      act(() => observers.forEach((notify) => notify([], {} as ResizeObserver)));
+      expect(related()).toHaveTextContent("Find related");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a structured value it cannot lay out as the raw text", async () => {
     renderRecord("unknown");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });
@@ -329,5 +392,178 @@ describe("ApuPage with digital objects", () => {
     ).toBeNull();
     act(() => setViewportWidth(1440));
     await screen.findByRole("separator", { name: "Width of the archival description column" });
+  });
+});
+
+// two units of one archival description, for moving from one to the other
+const FIRST_UNIT: ApuDetail = {
+  ...DIGITIZED,
+  uuid: "first",
+  name: "Listina 1",
+  apuType: ApuType.ArchDesc,
+  digitalObjects: [],
+  treePath: [
+    { uuid: "root", name: "Fond", depth: 1, pos: 1, childCount: 2 },
+    { uuid: "first", name: "Listina 1", depth: 2, pos: 1, childCount: 0 },
+  ],
+};
+const SECOND_UNIT: ApuDetail = {
+  ...FIRST_UNIT,
+  uuid: "second",
+  name: "Listina 2",
+  treePath: [
+    { uuid: "root", name: "Fond", depth: 1, pos: 1, childCount: 2 },
+    { uuid: "second", name: "Listina 2", depth: 2, pos: 2, childCount: 0 },
+  ],
+};
+
+// a unit with a scan, under a fund with one too
+const ROOT_UNIT: ApuDetail = {
+  ...FIRST_UNIT,
+  uuid: "root",
+  name: "Fond",
+  digitalObjects: DIGITIZED.digitalObjects,
+  treePath: [{ uuid: "root", name: "Fond", depth: 1, pos: 1, childCount: 1 }],
+};
+const PHONE_UNIT: ApuDetail = {
+  ...FIRST_UNIT,
+  uuid: "phone",
+  name: "Listina 3",
+  digitalObjects: DIGITIZED.digitalObjects,
+  treePath: [
+    { uuid: "root", name: "Fond", depth: 1, pos: 1, childCount: 1 },
+    { uuid: "phone", name: "Listina 3", depth: 2, pos: 1, childCount: 0 },
+  ],
+};
+
+describe("ApuPage on a phone", () => {
+  beforeEach(() => setViewport(390, 800));
+  // jsdom's own size again, for the suites after this one
+  afterEach(() => setViewport(1024, 768));
+
+  it("shows one view at a time, picked from a bar at the bottom", async () => {
+    detailByUuid.root = ROOT_UNIT;
+    detailByUuid.phone = PHONE_UNIT;
+    const { container } = renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    const views = screen.getByRole("tablist", { name: "Record views" });
+    const [description, scan] = within(views).getAllByRole("tab");
+    expect(description).toHaveAccessibleName("Description");
+    expect(scan).toHaveAccessibleName("Preview");
+    expect(description).toHaveAttribute("aria-selected", "true");
+    // the description alone; the tree waits behind its button
+    expect(screen.queryByRole("tree")).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Viewer controls" })).toBeNull();
+    // the scan waits out of sight, laid out, so it opens without a jump (out
+    // of sight, its controls have no accessible name to query by)
+    expect(screen.getByRole("toolbar", { hidden: true })).toHaveAttribute(
+      "aria-label",
+      "Viewer controls",
+    );
+    await expectNoA11yViolations(container);
+
+    // the scan, the record's name over it in place of the description's heading
+    fireEvent.click(scan);
+    screen.getByRole("toolbar", { name: "Viewer controls" });
+    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual([
+      "Listina 3",
+    ]);
+    await expectNoA11yViolations(container);
+  });
+
+  it("brings the reader back to where they were in the description after the scan", async () => {
+    detailByUuid.phone = PHONE_UNIT;
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(300);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Description" }));
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 300));
+  });
+
+  it("opens the tree as a sidebar over the view, gone once a record is picked", async () => {
+    detailByUuid.root = ROOT_UNIT;
+    detailByUuid.phone = PHONE_UNIT;
+    renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+
+    const treeButton = screen.getByRole("button", { name: "Tree" });
+    expect(treeButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(treeButton);
+    const sidebar = await screen.findByRole("dialog", { name: "Archival description tree" });
+    // found before axe runs: in jsdom the dialog's focus trap marks the
+    // sidebar aria-hidden while axe walks it, which a browser does not
+    const fund = within(sidebar).getByRole("button", { name: "Fond" });
+    await expectNoA11yViolations(sidebar);
+
+    // the record picked opens in the view the reader was in
+    fireEvent.click(fund);
+    await screen.findByRole("heading", { level: 1, name: "Fond" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("closes the tree's sidebar with Esc, or a button for a screen reader", async () => {
+    detailByUuid.first = FIRST_UNIT;
+    renderRecord("first");
+    await screen.findByRole("heading", { level: 1, name: "Listina 1" });
+    // a record without a scan: the description its only view
+    expect(screen.queryByRole("tab", { name: "Preview" })).toBeNull();
+    const treeButton = screen.getByRole("button", { name: "Tree" });
+
+    fireEvent.click(treeButton);
+    const sidebar = await screen.findByRole("dialog", { name: "Archival description tree" });
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "Close the archival description tree" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(treeButton);
+    const reopened = await screen.findByRole("dialog", { name: "Archival description tree" });
+    fireEvent.keyDown(reopened, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+function OpenSecondUnit() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate("/apu/second")}>
+      Open the second unit
+    </button>
+  );
+}
+
+describe("ApuPage moving to another record", () => {
+  it("keeps the page and its tree, marked busy, while the next record loads", async () => {
+    detailByUuid.first = FIRST_UNIT;
+    renderWithProviders(
+      <>
+        <OpenSecondUnit />
+        <Routes>
+          <Route path="apu/:uuid" element={<ApuPage />} />
+        </Routes>
+      </>,
+      { initialEntries: ["/apu/first"] },
+    );
+    const firstHeading = await screen.findByRole("heading", { level: 1, name: "Listina 1" });
+    let arrive: (detail: ApuDetail) => void = () => {};
+    vi.mocked(apuApi.apuGetDetail).mockImplementationOnce(
+      () => new Promise((resolve) => (arrive = resolve)),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open the second unit" }));
+
+    // no spinner in place of the page: the tree would go down with it
+    expect(firstHeading).toBeInTheDocument();
+    expect(screen.getByRole("tree")).toBeInTheDocument();
+    expect(firstHeading.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+
+    await act(async () => arrive(SECOND_UNIT));
+    const secondHeading = await screen.findByRole("heading", { level: 1, name: "Listina 2" });
+    expect(secondHeading.closest("[aria-busy]")).toHaveAttribute("aria-busy", "false");
   });
 });
