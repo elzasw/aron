@@ -14,10 +14,8 @@ import OsdViewport, {
   type ViewportMargins,
 } from "./OsdViewport";
 import ThumbnailRail from "./ThumbnailRail";
-import ViewerToolbar, {
-  NEUTRAL_ADJUSTMENTS,
-  type ImageAdjustments,
-} from "./ViewerToolbar";
+import { NEUTRAL_ADJUSTMENTS, type ImageAdjustments } from "./ImageSettings";
+import ViewerToolbar from "./ViewerToolbar";
 import { buildPages, initialPageIndex, pageFileId, type DaoPage } from "./pages";
 import useFullscreen from "./useFullscreen";
 
