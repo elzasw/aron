@@ -1,11 +1,12 @@
 import { makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { systemApi } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import ApiErrorBar from "../errors/ApiErrorBar";
+import { AppChromeContext, FULL_CHROME, type AppChrome } from "./AppChrome";
 import AppHeader from "./AppHeader";
 import Breadcrumbs from "./Breadcrumbs";
 import FooterColumns from "./FooterColumns";
@@ -24,6 +25,8 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     height: "100%",
+    // a page's bottom bar (AppChrome) is kept free inside the frame's height
+    boxSizing: "border-box",
     backgroundColor: tokens.colorNeutralBackground1,
   },
   // off-screen until focused: the first Tab of the page reveals it
@@ -120,6 +123,7 @@ export default function AppLayout() {
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
   const shownPath = useRef<string | null>(null);
+  const [chrome, setChrome] = useState<AppChrome>(FULL_CHROME);
   const { data: info } = useQuery({
     queryKey: ["system-info"],
     queryFn: () => systemApi.systemGetInfo(),
@@ -155,54 +159,65 @@ export default function AppLayout() {
   // FooterColumns for why they are not on every page
   const columns = location.pathname === "/" ? config?.homePage?.footer : undefined;
 
-  return (
-    <div className={styles.root}>
-      {/* the fragment href documents the target; focus is moved by hand because
-          the SPA shell carries a <base href>, against which a bare #fragment
-          would resolve to the portal root instead of the current page */}
-      <a
-        className={styles.skipLink}
-        href={`#${MAIN_ID}`}
-        onClick={(event) => {
-          event.preventDefault();
-          focusMain();
-        }}
-      >
-        {t("nav.skipToContent")}
-      </a>
-      <AppHeader />
-      <ApiErrorBar />
-      <Breadcrumbs />
-      <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
-        <Outlet />
-      </main>
-      <footer className={styles.footer}>
-        {columns && (
-          <div className={styles.columns}>
-            <FooterColumns footer={columns} />
-          </div>
-        )}
-        <div className={mergeClasses(styles.utilities, columns && styles.withColumns)}>
-          {footerLinks.length > 0 && (
-            <nav aria-label={t("app.footer.label")} className={styles.footerLinks}>
-              {footerLinks.map((link) => (
-                <a key={link.url} className={styles.footerLink} href={link.url}>
-                  {/* a well-known link is labelled by the UI in the reader's
-                      language; a free link brings its own label */}
-                  {link.label ?? (link.code ? t(`app.footer.link.${link.code}`) : link.url)}
-                </a>
-              ))}
-            </nav>
-          )}
-          {/* the running version only where the deployment discloses it
-              (system.expose-version); withheld, the server sends none */}
-          {info?.version && (
-            <Text size={200} className={styles.version}>
-              {t("app.footer.version", { name: info.name, version: info.version })}
-            </Text>
-          )}
+  const footer = (
+    <footer className={styles.footer}>
+      {columns && (
+        <div className={styles.columns}>
+          <FooterColumns footer={columns} />
         </div>
-      </footer>
-    </div>
+      )}
+      <div className={mergeClasses(styles.utilities, columns && styles.withColumns)}>
+        {footerLinks.length > 0 && (
+          <nav aria-label={t("app.footer.label")} className={styles.footerLinks}>
+            {footerLinks.map((link) => (
+              <a key={link.url} className={styles.footerLink} href={link.url}>
+                {/* a well-known link is labelled by the UI in the reader's
+                    language; a free link brings its own label */}
+                {link.label ?? (link.code ? t(`app.footer.link.${link.code}`) : link.url)}
+              </a>
+            ))}
+          </nav>
+        )}
+        {/* the running version only where the deployment discloses it
+            (system.expose-version); withheld, the server sends none */}
+        {info?.version && (
+          <Text size={200} className={styles.version}>
+            {t("app.footer.version", { name: info.name, version: info.version })}
+          </Text>
+        )}
+      </div>
+    </footer>
+  );
+
+  // a page may ask for less of the frame (AppChrome): a phone's full-screen
+  // view drops the header and the footer, a bar of its own keeps room below
+  return (
+    <AppChromeContext.Provider value={setChrome}>
+      <div
+        className={styles.root}
+        style={chrome.bottomInset > 0 ? { paddingBottom: `${chrome.bottomInset}px` } : undefined}
+      >
+        {/* the fragment href documents the target; focus is moved by hand because
+            the SPA shell carries a <base href>, against which a bare #fragment
+            would resolve to the portal root instead of the current page */}
+        <a
+          className={styles.skipLink}
+          href={`#${MAIN_ID}`}
+          onClick={(event) => {
+            event.preventDefault();
+            focusMain();
+          }}
+        >
+          {t("nav.skipToContent")}
+        </a>
+        {chrome.top && <AppHeader />}
+        <ApiErrorBar />
+        {chrome.top && <Breadcrumbs />}
+        <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+          <Outlet />
+        </main>
+        {chrome.footer && footer}
+      </div>
+    </AppChromeContext.Provider>
   );
 }

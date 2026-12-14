@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FooterLinkCode, type UiConfig } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
 import { renderWithProviders } from "../test/render";
+import { useAppChrome } from "./AppChrome";
 import AppLayout from "./AppLayout";
 
 const footerColumns = {
@@ -173,4 +174,35 @@ describe("AppLayout", () => {
 
     await expectNoA11yViolations(container);
   });
+
+  it("gives a page the whole screen while it asks, and the frame back after", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="full" element={<FullScreenPage />} />
+          <Route index element={<h1>Úvod</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ["/full"] },
+    );
+    await screen.findByRole("heading", { name: "Celá obrazovka" });
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "Zpět" }));
+    await screen.findByRole("heading", { name: "Úvod" });
+    screen.getByRole("banner");
+    screen.getByRole("contentinfo");
+  });
 });
+
+function FullScreenPage() {
+  useAppChrome({ top: false, footer: false, bottomInset: 56 });
+  return (
+    <>
+      <h1>Celá obrazovka</h1>
+      <Link to="/">Zpět</Link>
+    </>
+  );
+}
