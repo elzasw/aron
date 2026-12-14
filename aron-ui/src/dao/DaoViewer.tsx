@@ -26,14 +26,12 @@ const LAYER_GROUND = `color-mix(in srgb, ${tokens.colorNeutralBackground3} 85%, 
 
 /**
  * How far a host's own floating controls - a splitter's grab area - reach over
- * the viewer from either side: custom properties the host sets on an ancestor.
+ * the viewer from its left: a custom property the host sets on an ancestor.
  * The viewer's controls keep clear of them; the scan runs on under them and is
  * fitted as if they were not there - a thin grab area is no reason to shrink it.
  */
 export const VIEWER_INSET_LEFT = "--aron-viewer-inset-left";
-export const VIEWER_INSET_RIGHT = "--aron-viewer-inset-right";
 const insetLeft = `var(${VIEWER_INSET_LEFT}, 0px)`;
-const insetRight = `var(${VIEWER_INSET_RIGHT}, 0px)`;
 
 const useStyles = makeStyles({
   // fills whatever pane hosts it - the record page's middle column or the
@@ -60,7 +58,6 @@ const useStyles = makeStyles({
     // host's controls over it (the ground above also hides the black backdrop)
     ":fullscreen": {
       [VIEWER_INSET_LEFT]: "0px",
-      [VIEWER_INSET_RIGHT]: "0px",
     },
   },
   // the controls float over the scan in bubbles, clear of the viewer's edges
@@ -97,7 +94,7 @@ const useStyles = makeStyles({
     zIndex: 1,
     paddingTop: tokens.spacingVerticalXS,
     paddingLeft: `calc(${insetLeft} + ${tokens.spacingHorizontalXS})`,
-    paddingRight: `calc(${insetRight} + ${tokens.spacingHorizontalXS})`,
+    paddingRight: tokens.spacingHorizontalXS,
     pointerEvents: "none",
   },
   content: {
@@ -119,7 +116,7 @@ const useStyles = makeStyles({
     minHeight: 0,
     paddingTop: "4px",
     paddingBottom: tokens.spacingVerticalS,
-    paddingRight: `calc(${insetRight} + ${tokens.spacingHorizontalS})`,
+    paddingRight: tokens.spacingHorizontalS,
     // measured with the list: the fitted page keeps this gap from it
     paddingLeft: tokens.spacingHorizontalS,
   },
