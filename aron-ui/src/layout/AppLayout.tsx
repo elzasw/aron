@@ -45,6 +45,10 @@ const useStyles = makeStyles({
       outline: `2px solid ${tokens.colorStrokeFocus2}`,
     },
   },
+  // carries inert for a component it wraps, without a box of its own
+  inertWrapper: {
+    display: "contents",
+  },
   main: {
     flexGrow: 1,
     display: "flex",
@@ -158,9 +162,11 @@ export default function AppLayout() {
   // the deployment's footer columns, on the page they are configured for; see
   // FooterColumns for why they are not on every page
   const columns = location.pathname === "/" ? config?.homePage?.footer : undefined;
+  const frameInert = chrome.inert === true;
+  const inertProps = frameInert ? { inert: "" as const } : {};
 
   const footer = (
-    <footer className={styles.footer}>
+    <footer className={styles.footer} {...inertProps}>
       {columns && (
         <div className={styles.columns}>
           <FooterColumns footer={columns} />
@@ -207,12 +213,23 @@ export default function AppLayout() {
             event.preventDefault();
             focusMain();
           }}
+          {...inertProps}
         >
           {t("nav.skipToContent")}
         </a>
-        {chrome.top && <AppHeader />}
+        {/* the frame made inert while a page asks (AppChrome) - all of it but
+            the errors, which must still be announced */}
+        {chrome.top && (
+          <div className={styles.inertWrapper} {...inertProps}>
+            <AppHeader />
+          </div>
+        )}
         <ApiErrorBar />
-        {chrome.top && <Breadcrumbs />}
+        {chrome.top && (
+          <div className={styles.inertWrapper} {...inertProps}>
+            <Breadcrumbs />
+          </div>
+        )}
         <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
           <Outlet />
         </main>

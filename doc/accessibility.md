@@ -244,10 +244,13 @@ On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
 is dragged: the page shows one view at a time - the description, or the scan
 filling the screen above the bar - picked in a tab list ("Record views") in a
 bar fixed at the bottom. The tree opens from the same bar as a drawer filling
-the screen above it but a narrow margin. The drawer is a dialog that is not
-modal, so that the bar stays in reach: focus moves into it as it opens but is
-not held there, and the page beside it is dimmed rather than hidden from
-assistive technology. The button that opened it says so (`aria-haspopup="dialog"`,
+the screen above it but a narrow margin. A modal dialog would take the bar out
+of reach too, so the drawer is a dialog that is not modal, and the page holds
+the reader instead: while it is open everything but the drawer, the bar and
+the error bar is `inert` (header, breadcrumbs, the page beside it, footer -
+`AppChrome.inert`), out of reach of focus, the pointer and assistive
+technology alike. Focus moves into the drawer as it opens. The button that
+opened it says so (`aria-haspopup="dialog"`,
 `aria-expanded`) and becomes its Close button, its name changing with its
 visible label ("Close the archival description tree"). Escape closes it too, so
 does a tap on the dimmed page, and it closes by itself once a record or a

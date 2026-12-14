@@ -529,12 +529,17 @@ export default function ApuPage() {
     activeView = mobileView === "scan" && recordHasScan ? "scan" : "description";
   }
   const fillsFrame = activeView === "scan";
+  // the tree's sidebar holds the reader like a modal dialog, all but the bar
+  // out of reach - a modal dialog would take the bar too
+  const treeOverPage = mobileBar && recordHasTree && treeDrawerOpen;
+  const pageInertProps = treeOverPage ? { inert: "" as const } : {};
   // the scan has the whole screen above the bar; the description keeps the
   // frame around it
   useAppChrome({
     top: !fillsFrame,
     footer: !fillsFrame,
     bottomInset: mobileBar ? MOBILE_BAR_HEIGHT : 0,
+    inert: treeOverPage,
   });
   const showMobileView = (view: MobileView) => {
     if (activeView === "description" && view !== "description") {
@@ -735,6 +740,7 @@ export default function ApuPage() {
       <div
         className={mergeClasses(styles.rightColumn, isLoadingNext && styles.loadingNext)}
         aria-busy={isLoadingNext}
+        {...pageInertProps}
       >
       {!threePanes && viewer}
       {descriptionColumn ? (

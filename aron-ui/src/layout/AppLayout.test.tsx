@@ -195,7 +195,39 @@ describe("AppLayout", () => {
     screen.getByRole("banner");
     screen.getByRole("contentinfo");
   });
+
+  it("puts the frame out of reach while a page asks, but not the page itself", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="held" element={<HoldingPage />} />
+          <Route index element={<h1>Úvod</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ["/held"] },
+    );
+    await screen.findByRole("heading", { name: "Drží čtenáře" });
+    expect(screen.getByRole("banner").closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("contentinfo").closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("main").closest("[inert]")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "Zpět" }));
+    await screen.findByRole("heading", { name: "Úvod" });
+    expect(screen.getByRole("banner").closest("[inert]")).toBeNull();
+    expect(screen.getByRole("contentinfo").closest("[inert]")).toBeNull();
+  });
 });
+
+function HoldingPage() {
+  useAppChrome({ top: true, footer: true, bottomInset: 0, inert: true });
+  return (
+    <>
+      <h1>Drží čtenáře</h1>
+      <Link to="/">Zpět</Link>
+    </>
+  );
+}
 
 function FullScreenPage() {
   useAppChrome({ top: false, footer: false, bottomInset: 56 });

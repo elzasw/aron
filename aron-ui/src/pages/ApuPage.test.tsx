@@ -581,6 +581,22 @@ describe("ApuPage on a phone", () => {
     fireEvent.keyDown(reopened, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
+
+  it("puts the page beside the tree's sidebar out of reach, but not the bar", async () => {
+    detailByUuid.first = FIRST_UNIT;
+    renderRecord("first");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Listina 1" });
+    const treeButton = screen.getByRole("button", { name: "Tree" });
+    expect(heading.closest("[inert]")).toBeNull();
+
+    fireEvent.click(treeButton);
+    await screen.findByRole("dialog", { name: "Archival description tree" });
+    expect(heading.closest("[inert]")).not.toBeNull();
+    expect(treeButton.closest("[inert]")).toBeNull();
+
+    fireEvent.click(treeButton);
+    await waitFor(() => expect(heading.closest("[inert]")).toBeNull());
+  });
 });
 
 function OpenSecondUnit() {
