@@ -184,7 +184,8 @@ export default function Breadcrumbs() {
   const recordMatch = /^\/apu\/([^/]+)(?:\/dao\/([^/]+))?$/.exec(pathname);
   const recordUuid = recordMatch?.[1];
   const daoUuid = recordMatch?.[2];
-  const { data: record } = useApuDetail(recordUuid);
+  // the trail stays as it was until the next record arrives, like the page below it
+  const { data: record } = useApuDetail(recordUuid, { keepPrevious: true });
   const isHome = pathname === "/";
 
   const crumbs: Crumb[] = [];
