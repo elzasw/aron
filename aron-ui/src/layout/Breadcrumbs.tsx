@@ -71,6 +71,13 @@ const useStyles = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  // as tall as a line of the trail, or the strip - and the page under it - would
+  // move down when the levels fold into the menu (a small icon button is 24px)
+  more: {
+    height: tokens.lineHeightBase300,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
   link: {
     color: tokens.colorBrandForegroundLink,
     textDecorationLine: "none",
@@ -237,6 +244,7 @@ export default function Breadcrumbs() {
                 <Button
                   appearance="subtle"
                   size="small"
+                  className={styles.more}
                   icon={<MoreHorizontal20Regular />}
                   aria-label={t("nav.breadcrumbsMore")}
                 />
