@@ -46,6 +46,12 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
   const openRequestRef = useRef(0);
   const onOpenFailedRef = useRef(onOpenFailed);
   onOpenFailedRef.current = onOpenFailed;
+  // A host may build an equal source object on every render - dragging a
+  // splitter beside the viewer re-renders it many times a second. Opening blanks
+  // the canvas and loads the image again, so only a different image is opened.
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const sourceKey = typeof source === "string" ? source : source.url;
 
   // the navigator exists only when created with the viewer, so it is always
   // created and merely shown or hidden; the lock is a live viewer property.
@@ -99,7 +105,7 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
       if (openRequestRef.current === request) {
         // a descriptor URL string and an inline image source are legal at
         // runtime; the installed typings model neither
-        viewerRef.current.open(source as unknown as OpenSeadragon.TileSourceSpecifier);
+        viewerRef.current.open(sourceRef.current as unknown as OpenSeadragon.TileSourceSpecifier);
       }
     }
 
@@ -107,7 +113,7 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
     return () => {
       cancelled = true;
     };
-  }, [source]);
+  }, [sourceKey]);
 
   // one viewer per mounted component; destroying releases the canvas and handlers
   useEffect(

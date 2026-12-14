@@ -142,6 +142,25 @@ describe("DaoViewerPage", () => {
     });
   });
 
+  it("opens a plain image once, however often the viewer renders", async () => {
+    renderViewer();
+    await screen.findByRole("heading", { level: 1, name: "Kronika obce" });
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => {
+      expect(viewers[0].opened).toContainEqual({ type: "image", url: "/api/v1/daofile/p2" });
+    });
+    // a re-render builds an equal source object - as a dragged splitter beside
+    // the viewer does many times a second - and must not reload the image
+    const overviewMap = screen.getByRole("button", { name: "Overview map" });
+    fireEvent.click(overviewMap);
+    fireEvent.click(overviewMap);
+    await waitFor(() => expect(overviewMap.getAttribute("aria-pressed")).toBe("false"));
+    const imageOpens = viewers[0].opened.filter(
+      (source) => typeof source === "object" && (source as { url: string }).url === "/api/v1/daofile/p2",
+    );
+    expect(imageOpens).toHaveLength(1);
+  });
+
   it("turns pages with the keyboard outside the canvas and the input", async () => {
     renderViewer();
     const heading = await screen.findByRole("heading", { level: 1, name: "Kronika obce" });
