@@ -14,6 +14,9 @@ export const APP_BAR_LABEL_TYPE = {
   lineHeight: tokens.lineHeightBase200,
 };
 
+/** The page's own bar of actions above the phone's bar (AppBarActions). */
+export const APP_ACTIONS_HEIGHT = 48;
+
 /** The look every item of the phone's bar shares, whoever puts it there. */
 export const useAppBarItemStyles = makeStyles({
   // its fixed place in the bar, given up only where a phone is too narrow for

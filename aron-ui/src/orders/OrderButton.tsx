@@ -1,4 +1,4 @@
-import { Button, makeStyles, Text, tokens } from "@fluentui/react-components";
+import { Button, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { Cart20Regular, Delete20Regular } from "@fluentui/react-icons";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -23,6 +23,16 @@ const useStyles = makeStyles({
     flexBasis: "100%",
     color: tokens.colorPaletteRedForeground1,
   },
+  // the bar of actions has no second row: the refusal lies on its top edge
+  errorOverBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: "100%",
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
 });
 
 export interface Props {
@@ -31,6 +41,9 @@ export interface Props {
 
   /** The record's name, for the button's accessible name. */
   name: string;
+
+  /** In the phone's bar of actions, where a refusal has no row of its own. */
+  inBar?: boolean;
 }
 
 /**
@@ -44,7 +57,7 @@ export interface Props {
  * nothing half-described ever reaches the basket - the reader is told on the
  * spot instead of at the moment of sending.
  */
-export default function OrderButton({ uuid, name }: Props) {
+export default function OrderButton({ uuid, name, inBar = false }: Props) {
   const { t } = useTranslation();
   const styles = useStyles();
   const lang = useApiLanguage();
@@ -96,7 +109,11 @@ export default function OrderButton({ uuid, name }: Props) {
         {status}
       </span>
       {add.isError && (
-        <Text role="alert" size={200} className={styles.error}>
+        <Text
+          role="alert"
+          size={200}
+          className={mergeClasses(styles.error, inBar && styles.errorOverBar)}
+        >
           {t("orders.addFailed")}
         </Text>
       )}

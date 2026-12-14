@@ -3,16 +3,37 @@ import { createContext, useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import BasketButton from "../orders/BasketButton";
 import AppMenu from "./AppMenu";
-import { APP_BAR_HEIGHT } from "./appBarItem";
+import { APP_ACTIONS_HEIGHT, APP_BAR_HEIGHT } from "./appBarItem";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "./palette";
 
 /** Where a page's own items go in the bar: absent where there is no bar. */
 export const AppBarSlotContext = createContext<HTMLElement | null>(null);
 
+/** Where a page's actions go, in a bar of their own above the phone's bar. */
+export const AppBarActionsSlotContext = createContext<HTMLElement | null>(null);
+
 const WHITE = "#ffffff";
 const DIVIDER = "rgba(255, 255, 255, 0.35)";
 
 const useStyles = makeStyles({
+  // the page's actions, in the page's colours: they are the page's, not the
+  // frame's. Under the dimmed page of a drawer (ApuPage), not over it.
+  actions: {
+    position: "fixed",
+    left: 0,
+    right: 0,
+    bottom: `${APP_BAR_HEIGHT}px`,
+    zIndex: 8,
+    display: "flex",
+    height: `${APP_ACTIONS_HEIGHT}px`,
+    boxSizing: "border-box",
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    // no bar where the page has no actions
+    ":empty": {
+      display: "none",
+    },
+  },
   // the header's colours, as the header's counterpart at the bottom. Fluent's
   // tokens are re-pointed for the bar's own items - buttons, tabs, the
   // basket's count - so each of their states inverts with them; the menu and
@@ -87,20 +108,40 @@ const useStyles = makeStyles({
  * thumb's reach: the page's own items from the left - a record's tree and
  * views - and at the right end, past a divider, the order basket, once it
  * holds something, and the menu with the sections and the language, which the
- * header gives up on a phone. Every item the same size. The frame keeps room
- * for it (AppLayout).
+ * header gives up on a phone. Every item the same size. Above it, where a
+ * page has some, the page's actions in a bar of their own. The frame keeps
+ * room for both (AppLayout).
  */
-export default function AppBar({ slotRef }: { slotRef: (slot: HTMLElement | null) => void }) {
+export default function AppBar({
+  slotRef,
+  actionsSlotRef,
+  actionsInert,
+}: {
+  slotRef: (slot: HTMLElement | null) => void;
+  actionsSlotRef: (slot: HTMLElement | null) => void;
+  /** The actions out of reach with the page they belong to (AppChrome.inert). */
+  actionsInert: boolean;
+}) {
   const styles = useStyles();
+  const inertProps = actionsInert ? { inert: "" as const } : {};
   return (
-    <div className={styles.bar}>
-      <div ref={slotRef} className={styles.pageItems} />
-      <div className={styles.end}>
-        <BasketButton inBar />
-        <AppMenu />
+    <>
+      <div ref={actionsSlotRef} className={styles.actions} {...inertProps} />
+      <div className={styles.bar}>
+        <div ref={slotRef} className={styles.pageItems} />
+        <div className={styles.end}>
+          <BasketButton inBar />
+          <AppMenu />
+        </div>
       </div>
-    </div>
+    </>
   );
+}
+
+/** A page's actions in a bar above the phone's bar; nothing where there is no bar. */
+export function AppBarActions({ children }: { children: ReactNode }) {
+  const slot = useContext(AppBarActionsSlotContext);
+  return slot ? createPortal(children, slot) : null;
 }
 
 /** A page's own items in the phone's bar; nothing where there is no bar. */

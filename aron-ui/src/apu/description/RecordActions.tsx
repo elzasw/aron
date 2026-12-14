@@ -2,11 +2,22 @@ import {
   Button,
   type ButtonProps,
   makeStyles,
+  Menu,
+  MenuItem,
+  MenuItemLink,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   mergeClasses,
   Tooltip,
   tokens,
+  useRestoreFocusTarget,
 } from "@fluentui/react-components";
-import { Search20Regular, TextQuote20Regular } from "@fluentui/react-icons";
+import {
+  MoreHorizontal20Regular,
+  Search20Regular,
+  TextQuote20Regular,
+} from "@fluentui/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHref, useLinkClickHandler } from "react-router-dom";
@@ -23,6 +34,17 @@ const useStyles = makeStyles({
     flexWrap: "wrap",
     gap: tokens.spacingHorizontalS,
     paddingTop: tokens.spacingVerticalXS,
+  },
+  // the phone's bar of actions: one row, as the header row of a narrow
+  // description pane, in line with the page's text
+  bar: {
+    flexGrow: 1,
+    flexWrap: "nowrap",
+    alignItems: "center",
+    // at the right, under the thumb
+    justifyContent: "flex-end",
+    padding: `0 ${tokens.spacingHorizontalM}`,
+    minWidth: 0,
   },
 });
 
@@ -47,50 +69,86 @@ export default function RecordActions({
   data,
   className,
   labelled = true,
+  inBar = false,
 }: {
   data: ApuDetail;
   className?: string;
   /** Whether the actions show their labels; the order's always does - the record's call to action. */
   labelled?: boolean;
+  /** In the phone's bar of actions (AppBarActions): the order, the others in a menu. */
+  inBar?: boolean;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const [citationOpen, setCitationOpen] = useState(false);
+  // the menu item that opened the citation is gone by the time it closes
+  const restoreFocusTarget = useRestoreFocusTarget();
   // which record types this deployment can cite (cached with the rest of the config)
   const { data: uiConfig } = useUiConfig();
   const related = relatedSearchUrl(data.uuid);
   const relatedHref = useHref(related);
   const openRelated = useLinkClickHandler<HTMLAnchorElement>(related);
+  // offered only where the deployment has a citation form for this record
+  // type, so the reader is never offered one that cannot be produced
+  const citationOffered = citationIsOffered(uiConfig?.citations, data.apuType);
   return (
-    <div className={mergeClasses(styles.actions, className)}>
-      {/* a navigation, so a real link that opens in a new tab too - drawn as a
-          button like its neighbours; in this tab the router moves, no reload */}
-      <ActionButton
-        as="a"
-        href={relatedHref}
-        onClick={openRelated}
-        icon={<Search20Regular />}
-        aria-label={t("apu.findRelatedFor", { name: data.name })}
-        label={t("apu.findRelated")}
-        labelled={labelled}
-      />
-      {/* offered only where the deployment has a citation form for this
-          record type, so the reader is never offered one that cannot be
-          produced; it opens a dialog, so a button rather than a link */}
-      {citationIsOffered(uiConfig?.citations, data.apuType) && (
-        <ActionButton
-          icon={<TextQuote20Regular />}
-          aria-label={t("citation.createFor", { name: data.name })}
-          onClick={() => setCitationOpen(true)}
-          label={t("citation.create")}
-          labelled={labelled}
-        />
+    <div className={mergeClasses(styles.actions, inBar && styles.bar, className)}>
+      {inBar ? (
+        // a phone's bar has no room for three labels, and no pointer to show a
+        // bare icon's tooltip to: the lesser actions wait in a menu under
+        // their whole labels, the order alone stays out
+        <Menu>
+          <MenuTrigger disableButtonEnhancement>
+            <Button
+              icon={<MoreHorizontal20Regular />}
+              aria-label={t("apu.moreActionsFor", { name: data.name })}
+              {...restoreFocusTarget}
+            />
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItemLink href={relatedHref} onClick={openRelated} icon={<Search20Regular />}>
+                {t("apu.findRelated")}
+              </MenuItemLink>
+              {citationOffered && (
+                <MenuItem icon={<TextQuote20Regular />} onClick={() => setCitationOpen(true)}>
+                  {t("citation.create")}
+                </MenuItem>
+              )}
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+      ) : (
+        <>
+          {/* a navigation, so a real link that opens in a new tab too - drawn
+              as a button like its neighbours; in this tab the router moves,
+              no reload */}
+          <ActionButton
+            as="a"
+            href={relatedHref}
+            onClick={openRelated}
+            icon={<Search20Regular />}
+            aria-label={t("apu.findRelatedFor", { name: data.name })}
+            label={t("apu.findRelated")}
+            labelled={labelled}
+          />
+          {/* it opens a dialog, so a button rather than a link */}
+          {citationOffered && (
+            <ActionButton
+              icon={<TextQuote20Regular />}
+              aria-label={t("citation.createFor", { name: data.name })}
+              onClick={() => setCitationOpen(true)}
+              label={t("citation.create")}
+              labelled={labelled}
+            />
+          )}
+        </>
       )}
       {/* the server says which records can be ordered (the rule may rest on
           items that are not displayed); the deployment flag also hides the
           action while the configuration is still on its way */}
       {uiConfig?.orders === true && data.orderable === true && (
-        <OrderButton uuid={data.uuid} name={data.name} />
+        <OrderButton uuid={data.uuid} name={data.name} inBar={inBar} />
       )}
       {citationOpen && <CitationDialog uuid={data.uuid} onClose={() => setCitationOpen(false)} />}
     </div>

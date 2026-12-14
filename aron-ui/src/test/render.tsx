@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderResult } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { AppBarSlotContext } from "../layout/AppBar";
+import { AppBarActionsSlotContext, AppBarSlotContext } from "../layout/AppBar";
 import { OrdersProvider } from "../orders/OrdersProvider";
 
 /**
@@ -37,9 +37,19 @@ export function renderWithProviders(
 // nothing still sees an empty one
 function WithBarSlot({ children }: { children: ReactNode }) {
   const [slot] = useState(() => document.createElement("div"));
+  const [actionsSlot] = useState(() => document.createElement("div"));
   useEffect(() => {
-    document.body.append(slot);
-    return () => slot.remove();
-  }, [slot]);
-  return <AppBarSlotContext.Provider value={slot}>{children}</AppBarSlotContext.Provider>;
+    document.body.append(actionsSlot, slot);
+    return () => {
+      actionsSlot.remove();
+      slot.remove();
+    };
+  }, [slot, actionsSlot]);
+  return (
+    <AppBarSlotContext.Provider value={slot}>
+      <AppBarActionsSlotContext.Provider value={actionsSlot}>
+        {children}
+      </AppBarActionsSlotContext.Provider>
+    </AppBarSlotContext.Provider>
+  );
 }

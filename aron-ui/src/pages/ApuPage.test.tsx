@@ -495,6 +495,27 @@ describe("ApuPage on a phone", () => {
   // jsdom's own size again, for the suites after this one
   afterEach(() => setViewport(1024, 768));
 
+  it("has the record's actions in a bar of their own, in the description when held sideways", async () => {
+    detailByUuid.first = FIRST_UNIT;
+    renderRecord("first");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Listina 1" });
+    const related = () => screen.getByRole("link", { name: "Find records related to Listina 1" });
+    // out of the description's flow: the lesser actions in a menu, under
+    // their whole labels
+    expect(screen.queryByRole("link", { name: /Find records related/ })).toBeNull();
+    const more = screen.getByRole("button", { name: "More actions for Listina 1" });
+    expect(heading.parentElement).not.toContainElement(more);
+    fireEvent.click(more);
+    expect(await screen.findByRole("menuitem", { name: "Find related" })).toHaveAttribute("href");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    // held sideways two bars would take too much of the screen's height
+    act(() => setViewport(800, 390));
+    expect(related()).toHaveTextContent("Find related");
+    expect(heading.parentElement).toContainElement(related());
+    expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
+  });
+
   it("shows one view at a time, picked from a bar at the bottom", async () => {
     detailByUuid.root = ROOT_UNIT;
     detailByUuid.phone = PHONE_UNIT;

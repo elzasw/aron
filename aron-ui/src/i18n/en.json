@@ -136,6 +136,7 @@
     "showAll": "Show all ({{count}})",
     "hide": "Hide",
     "findRelated": "Find related",
+    "moreActionsFor": "More actions for {{name}}",
     "findRelatedFor": "Find records related to {{name}}",
     "notFound": "The record was not found.",
     "error": "Loading the record failed, please try again.",
@@ -191,8 +192,7 @@
     "loadError": "The page image could not be loaded."
   },
   "citation": {
-    "create": "Create citation",
-    "createFor": "Create a citation of {{name}}",
+    "create": "Create citation",    "createFor": "Create a citation of {{name}}",
     "title": "Citation",
     "loading": "Composing the citation",
     "copy": "Copy text",
@@ -204,8 +204,7 @@
   "orders": {
     "add": "Order",
     "addFor": "Order {{name}}",
-    "remove": "Remove from order",
-    "removeFor": "Remove from order: {{name}}",
+    "remove": "Remove from order",    "removeFor": "Remove from order: {{name}}",
     "added": "Added to the order basket.",
     "removed": "Removed from the order basket.",
     "addFailed": "This record could not be added to the order.",

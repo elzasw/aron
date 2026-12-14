@@ -6,8 +6,8 @@ import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { systemApi } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import ApiErrorBar from "../errors/ApiErrorBar";
-import AppBar, { AppBarSlotContext } from "./AppBar";
-import { APP_BAR_HEIGHT } from "./appBarItem";
+import AppBar, { AppBarActionsSlotContext, AppBarSlotContext } from "./AppBar";
+import { APP_ACTIONS_HEIGHT, APP_BAR_HEIGHT } from "./appBarItem";
 import { AppChromeContext, FULL_CHROME, type AppChrome } from "./AppChrome";
 import AppHeader from "./AppHeader";
 import { STACKED } from "./breakpoints";
@@ -32,9 +32,16 @@ const useStyles = makeStyles({
     boxSizing: "border-box",
     backgroundColor: tokens.colorNeutralBackground1,
   },
-  // the phone's bar (AppBar) is kept free inside the frame's height
-  withBar: {
-    paddingBottom: `${APP_BAR_HEIGHT}px`,
+  // The phone's bar (AppBar) is kept free at the frame's end. An element of
+  // its own and not the frame's padding: a page longer than the frame grows
+  // past it, padding and all, and its footer would end under the bar.
+  barRoom: {
+    flexShrink: 0,
+    height: `${APP_BAR_HEIGHT}px`,
+  },
+  // and the page's bar of actions above it
+  barRoomWithActions: {
+    height: `${APP_BAR_HEIGHT + APP_ACTIONS_HEIGHT}px`,
   },
   // off-screen until focused: the first Tab of the page reveals it
   skipLink: {
@@ -137,6 +144,7 @@ export default function AppLayout() {
   const [chrome, setChrome] = useState<AppChrome>(FULL_CHROME);
   const stacked = useMediaQuery(STACKED);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const { data: info } = useQuery({
     queryKey: ["system-info"],
     queryFn: () => systemApi.systemGetInfo(),
@@ -173,6 +181,7 @@ export default function AppLayout() {
   const columns = location.pathname === "/" ? config?.homePage?.footer : undefined;
   const frameInert = chrome.inert === true;
   const inertProps = frameInert ? { inert: "" as const } : {};
+  const actionsRowShown = stacked && chrome.actionsRow === true;
 
   const footer = (
     <footer className={styles.footer} {...inertProps}>
@@ -206,45 +215,63 @@ export default function AppLayout() {
 
   // a page may ask for less of the frame (AppChrome): a phone's full-screen
   // view drops the header and the footer. A phone has the bar at the bottom,
-  // a page's own items in it (AppBar).
+  // a page's own items in it and its actions in a bar above it (AppBar).
   return (
     <AppChromeContext.Provider value={setChrome}>
       <AppBarSlotContext.Provider value={barSlot}>
-        <div className={mergeClasses(styles.root, stacked && styles.withBar)}>
-          {/* the fragment href documents the target; focus is moved by hand
-              because the SPA shell carries a <base href>, against which a bare
-              #fragment would resolve to the portal root instead of the current
-              page */}
-          <a
-            className={styles.skipLink}
-            href={`#${MAIN_ID}`}
-            onClick={(event) => {
-              event.preventDefault();
-              focusMain();
-            }}
-            {...inertProps}
-          >
-            {t("nav.skipToContent")}
-          </a>
-          {/* the frame made inert while a page asks (AppChrome) - all of it but
-              the errors, which must still be announced, and the phone's bar */}
-          {chrome.top && (
-            <div className={styles.inertWrapper} {...inertProps}>
-              <AppHeader />
-            </div>
-          )}
-          <ApiErrorBar />
-          {chrome.top && (
-            <div className={styles.inertWrapper} {...inertProps}>
-              <Breadcrumbs />
-            </div>
-          )}
-          <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
-            <Outlet />
-          </main>
-          {chrome.footer && footer}
-          {stacked && <AppBar slotRef={setBarSlot} />}
-        </div>
+        <AppBarActionsSlotContext.Provider value={actionsSlot}>
+          <div className={styles.root}>
+            {/* the fragment href documents the target; focus is moved by hand
+                because the SPA shell carries a <base href>, against which a
+                bare #fragment would resolve to the portal root instead of the
+                current page */}
+            <a
+              className={styles.skipLink}
+              href={`#${MAIN_ID}`}
+              onClick={(event) => {
+                event.preventDefault();
+                focusMain();
+              }}
+              {...inertProps}
+            >
+              {t("nav.skipToContent")}
+            </a>
+            {/* the frame made inert while a page asks (AppChrome) - all of it
+                but the errors, which must still be announced, and the phone's
+                bar */}
+            {chrome.top && (
+              <div className={styles.inertWrapper} {...inertProps}>
+                <AppHeader />
+              </div>
+            )}
+            <ApiErrorBar />
+            {chrome.top && (
+              <div className={styles.inertWrapper} {...inertProps}>
+                <Breadcrumbs />
+              </div>
+            )}
+            <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+              <Outlet />
+            </main>
+            {chrome.footer && footer}
+            {stacked && (
+              <div
+                aria-hidden="true"
+                className={mergeClasses(
+                  styles.barRoom,
+                  actionsRowShown && styles.barRoomWithActions,
+                )}
+              />
+            )}
+            {stacked && (
+              <AppBar
+                slotRef={setBarSlot}
+                actionsSlotRef={setActionsSlot}
+                actionsInert={frameInert}
+              />
+            )}
+          </div>
+        </AppBarActionsSlotContext.Provider>
       </AppBarSlotContext.Provider>
     </AppChromeContext.Provider>
   );

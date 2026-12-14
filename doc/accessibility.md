@@ -246,6 +246,15 @@ is not announced a second time. "Order" keeps its label. Above the record's
 name, its fund and the institution keeping it are links; an icon tells a
 sighted reader which is which, and the server's label ("Fund",
 "Institution") is the link's accessible description, shown as a tooltip too.
+On a phone held upright the record's actions leave the description for a bar
+of their own above the bar at the bottom, in the page's colours and as in a
+description pane's header row, at the bar's right. A phone has no pointer to
+show a bare icon's tooltip to, and no room for three labels: "Order" stays
+out with its label, the others wait under their whole labels in a menu
+("More actions for …"), the related search a link there too. Focus returns
+to the menu's button when the citation dialog closes. A refused order is
+reported on the bar's top edge. On a short
+screen they stay in the description, and the scan view has no such bar.
 On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
 is dragged: the page shows one view at a time - the description, or the scan
 filling the screen above the bar - picked in a tab list ("Record views") the

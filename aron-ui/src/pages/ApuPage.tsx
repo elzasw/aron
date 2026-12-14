@@ -37,7 +37,7 @@ import { DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
 import RecordActions from "../apu/description/RecordActions";
 import { useApuDetail } from "../apu/useApuDetail";
 import DaoViewer, { VIEWER_INSET_LEFT } from "../dao/DaoViewer";
-import { AppBarItems } from "../layout/AppBar";
+import { AppBarActions, AppBarItems } from "../layout/AppBar";
 import {
   APP_BAR_HEIGHT,
   APP_BAR_ITEM_WIDTH,
@@ -45,7 +45,14 @@ import {
   useAppBarItemStyles,
 } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
-import { MEDIUM, SIDE_BY_SIDE, STACKED, THREE_PANES, media } from "../layout/breakpoints";
+import {
+  MEDIUM,
+  SHORT,
+  SIDE_BY_SIDE,
+  STACKED,
+  THREE_PANES,
+  media,
+} from "../layout/breakpoints";
 import {
   rememberCollapsed,
   rememberWidth,
@@ -526,10 +533,16 @@ export default function ApuPage() {
   const pageInertProps = treeOverPage ? { inert: "" as const } : {};
   // the scan has the whole screen above the bar; the description keeps the
   // frame around it
+  // a phone held upright has the record's actions in a bar of their own above
+  // the phone's bar, within the thumb's reach; held sideways two bars would
+  // take too much of its height, and the actions stay in the description
+  const short = useMediaQuery(SHORT);
+  const actionsInBar = stacked && !short && !fillsFrame && record !== undefined;
   useAppChrome({
     top: !fillsFrame,
     footer: !fillsFrame,
     inert: treeOverPage,
+    actionsRow: actionsInBar,
   });
   // the record's tabs, each as wide as one of the bar's items
   const viewCount = recordHasScan ? 2 : 1;
@@ -625,7 +638,7 @@ export default function ApuPage() {
       <DescriptionBody
         data={data}
         galleryDaos={galleryDaos}
-        withActions={!descriptionColumn}
+        withActions={!descriptionColumn && !actionsInBar}
         className={styles.rootContent}
         bodyRef={setDescriptionBody}
       />
@@ -775,6 +788,11 @@ export default function ApuPage() {
         ))}
       {threePanes && (embeddedDao !== undefined ? viewer : <div className={styles.vacantPane} />)}
       </div>
+      {actionsInBar && (
+        <AppBarActions>
+          <RecordActions key={data.uuid} data={data} inBar />
+        </AppBarActions>
+      )}
       {mobileBar && (
         <AppBarItems>
           {/* the tree is no view: it opens over the one shown, and the same

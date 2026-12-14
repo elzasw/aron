@@ -11,6 +11,8 @@ export interface AppChrome {
    * part of the page usable, so a modal dialog will not do.
    */
   inert?: boolean;
+  /** Room kept above the phone's bar for the page's bar of actions (AppBarActions). */
+  actionsRow?: boolean;
 }
 
 export const FULL_CHROME: AppChrome = { top: true, footer: true, inert: false };
@@ -24,10 +26,15 @@ export const AppChromeContext = createContext<(chrome: AppChrome) => void>(() =>
  * before the browser paints, so the frame never shows in its old shape and a
  * page can scroll within the new one.
  */
-export function useAppChrome({ top, footer, inert = false }: AppChrome): void {
+export function useAppChrome({
+  top,
+  footer,
+  inert = false,
+  actionsRow = false,
+}: AppChrome): void {
   const setChrome = useContext(AppChromeContext);
   useLayoutEffect(() => {
-    setChrome({ top, footer, inert });
-  }, [setChrome, top, footer, inert]);
+    setChrome({ top, footer, inert, actionsRow });
+  }, [setChrome, top, footer, inert, actionsRow]);
   useLayoutEffect(() => () => setChrome(FULL_CHROME), [setChrome]);
 }

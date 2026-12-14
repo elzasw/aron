@@ -28,7 +28,8 @@ Unreleased
   time, picked in a bar at the bottom, and the tree opens over them.
 - Changed: on a phone the header is the logo alone. The sections and the
   language are in a menu at the right end of a bar at the window's bottom,
-  the order basket beside it once it holds something.
+  the order basket beside it once it holds something. A record's actions -
+  find related, cite, order - are in a bar of their own above it.
 - Changed: the viewer's controls float over the scan, and a record of several
   pages is turned in its page list. The page is shown on its own blurred
   colours instead of a flat grey, zooms deeper and turns with two fingers.

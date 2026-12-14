@@ -142,6 +142,7 @@
     "showAll": "Zobrazit všechny ({{count}})",
     "hide": "Skrýt",
     "findRelated": "Najít související",
+    "moreActionsFor": "Další akce se záznamem {{name}}",
     "findRelatedFor": "Najít záznamy související se {{name}}",
     "notFound": "Záznam nebyl nalezen.",
     "error": "Načtení záznamu se nezdařilo, zkuste to prosím znovu.",
@@ -199,8 +200,7 @@
     "loadError": "Obraz strany se nepodařilo načíst."
   },
   "citation": {
-    "create": "Vytvořit citaci",
-    "createFor": "Vytvořit citaci záznamu {{name}}",
+    "create": "Vytvořit citaci",    "createFor": "Vytvořit citaci záznamu {{name}}",
     "title": "Citace",
     "loading": "Vytvářím citaci",
     "copy": "Zkopírovat text",
@@ -212,8 +212,7 @@
   "orders": {
     "add": "Objednat",
     "addFor": "Objednat {{name}}",
-    "remove": "Odebrat z objednávky",
-    "removeFor": "Odebrat z objednávky: {{name}}",
+    "remove": "Odebrat z objednávky",    "removeFor": "Odebrat z objednávky: {{name}}",
     "added": "Přidáno do košíku objednávky.",
     "removed": "Odebráno z košíku objednávky.",
     "addFailed": "Tento záznam se nepodařilo přidat do objednávky.",
