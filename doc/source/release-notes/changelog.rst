@@ -18,6 +18,23 @@ Unreleased
   "Result ordering"). A query is still ranked by
   relevance. The search response names the order applied as ``sort``.
   **config** **api**
+- Changed: links, buttons, highlights and focus take shades of the
+  deployment's ``primaryColor`` (its ``main``) instead of the UI library's
+  blue, so a light primary colour also weakens the contrast of link text
+  (:doc:`../admin/configuration`, "pageTemplate.yaml").
+- Changed: the record page's panes - tree, description, scan - run to the
+  window's edges, and the tree and the description fold away from their own
+  header rows. On a phone the description and the scan are shown one at a
+  time, picked in a bar at the bottom, and the tree opens over them.
+- Changed: the viewer's controls float over the scan, and a record of several
+  pages is turned in its page list. The page is shown on its own blurred
+  colours instead of a flat grey, zooms deeper and turns with two fingers.
+- New: the description tree keeps the rows above the open branch at its top
+  while the branch scrolls, ends a long name in an ellipsis instead of
+  scrolling sideways, and has a button that brings the open record back into
+  view.
+- New: a record's fund and the institution keeping it are named above the
+  record's name, as links, rather than among its description items.
 - New: orders of archival records, as in the old portal - "Order" on a
   record's page, a basket in the header and an order form per archive. Off
   unless ``webResources.order`` names an ``order.yaml`` - the shipped

@@ -291,6 +291,21 @@ Declaring a language covers the interface strings and the datings. The labels
 of the description items follow only if ``types_localization.yaml`` translates
 them; untranslated ones fall back to the ``types.yaml`` names.
 
+``primaryColor`` gives the portal its own colour in two shades, ``dark`` and
+``main`` (any CSS colour); without it the default palette applies, which
+matches the old portal. The dark shade carries the header and the record
+selected in the description tree, the main one the active menu item and the
+ground under a record's icon in the results; links, buttons, highlights and
+focus rings take shades of ``main``. The portal puts white text on both, so
+their contrast is the deployment's to keep - see "Deployment
+responsibilities" in ``doc/accessibility.md``.
+
+.. code-block:: yaml
+
+   primaryColor:
+     dark: hsl(272, 14%, 21%)
+     main: hsl(272, 14%, 31%)
+
 Home page
 =========
 

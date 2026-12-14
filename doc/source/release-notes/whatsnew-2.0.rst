@@ -27,8 +27,9 @@ See :doc:`../admin/install`.
 A new reader interface
 ======================
 
-The web interface is rewritten. It is **responsive** — the search page stacks
-its sidebar and the header folds its section tabs on a narrow screen — and
+The web interface is rewritten. It is **responsive** — on a narrow screen the
+search page stacks its sidebar, the header folds its section tabs and the
+record page shows one view at a time — and
 built to be **accessible** (keyboard operation, ARIA labeling, WCAG 2.1 AA as
 the target), because the public-sector bodies that deploy the portal are legally
 required to publish an accessible site. What the reader sees:
@@ -38,9 +39,11 @@ required to publish an accessible site. What the reader sees:
   and links, all typed configuration in ``pageTemplate.yaml``. No raw HTML is
   configured anywhere.
 - **A record page** with the archival description as a resizable tree pane, the
-  record's description beside it and, when the record has digitized material,
-  the **scan shown immediately** in an embedded deep-zoom viewer; further
-  pages and files stay one click away. The viewer also has a page of its own
+  record's description beside it under the names of its fund and institution
+  and, when the record has digitized material, the **scan shown immediately**
+  in an embedded deep-zoom viewer; further pages and files stay one click
+  away. Panes fold away when not needed; on a phone the description and the
+  scan are views of their own, with the tree a sidebar over them. The viewer also has a page of its own
   for deep links and the browser's full-screen mode.
 - **Search** with a dual-thumb dating slider, checkbox facets with optional
   explanations, an **advanced search** dialog that offers a section's whole

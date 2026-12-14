@@ -73,16 +73,23 @@ Architectural properties that carry most of the accessibility weight:
 - **All search state lives in the URL** (query, filters, page, size, sort).
   Results are reachable by a shareable link, survive reload, and nothing depends
   on a timed interaction (WCAG 2.2.1).
-- **No function needs a drag** (WCAG 2.5.7) — the one draggable control, the
-  splitter between the description tree and the record (`layout/Splitter.tsx`),
-  is a focusable `separator` carrying its width as a value that the arrow keys
-  and Home/End move, so the pane can be resized from the keyboard alone
-  (2.1.1). The width is remembered, so nobody has to set it twice.
+- **No function needs a drag** (WCAG 2.5.7) — the only draggable controls, the
+  splitters between the record page's panes (`layout/Splitter.tsx`), are
+  focusable `separator`s carrying their pane's width as a value that the arrow
+  keys and Home/End move, so a pane can be resized from the keyboard alone
+  (2.1.1). The widths are remembered, so nobody has to set them twice.
 - **The description tree positions itself without stealing focus** — a record
   opened by its own URL sits anywhere inside its fund, so the tree scrolls its
   own pane to put the open record in the middle. It scrolls the pane, never the
   document, which would take the header out of view, and it moves no focus: the
-  route change has already parked focus on the main region.
+  route change has already parked focus on the main region. A "Show the open
+  record" button in the tree's header row does the same on demand. While a
+  branch scrolls, the rows of its ancestors stay pinned at the top of the pane
+  (CSS `sticky`: the document order, and so the reading order, is unchanged).
+  A row is one line: a long name ends in an ellipsis, but the full text stays
+  in the document, so it is the tree item's accessible name; the pointer gets
+  it as a tooltip, and a sighted keyboard user widens the pane with its
+  splitter.
 - **No CAPTCHA, no session timeout, no auto-playing media** in the public
   portal, so the whole family of criteria around those does not arise.
 - **Responsive layout** — on a small screen (narrower than 861 px **or shorter
@@ -92,12 +99,12 @@ Architectural properties that carry most of the accessibility weight:
   opening a menu of links, still inside the main-navigation landmark, the
   current section marked `aria-current`) so that a row of wrapped tabs does not
   take a phone screen's height from the content (WCAG 1.4.10 reflow;
-  verification pending, see §4). The record page's two panes each scroll on
-  their own so the page itself does not, but **only on large screens**: on a
-  small one it stacks and the document scrolls again, because a viewport-tall
-  frame at 400 % zoom (or on a phone, in either orientation) leaves the content
-  almost no room. The frame never becomes one big inner scroller for that
-  reason.
+  verification pending, see §4). The record page's panes each scroll on their
+  own so the page itself does not, but **only on large screens**: on a small
+  one the page shows one view at a time (see "Record page" in §4), and in the
+  description the document scrolls again, because a viewport-tall frame at
+  400 % zoom (or on a phone, in either orientation) leaves the content almost
+  no room. The frame never becomes one big inner scroller for that reason.
 - **Errors are surfaced, never swallowed** — failed API requests appear in a
   visible error bar with the server's message, and a render crash produces a
   readable error page instead of a blank one. The error bar is a live region
@@ -183,23 +190,32 @@ paragraph tied to the canvas by `aria-describedby` explains the split. Page
 turns keep the pathname (the current file is a `?file=` search parameter), so
 the route-change focus move never steals focus from the button under the
 reader's finger; a polite live region announces "Page n of m", copy-link
-confirmation and load failures (4.1.3). The current thumbnail carries
-`aria-current`; thumbnails are decorative (`alt=""`) with the visible page
-number as the row's name. Gallery thumbnails on the record page are links named
-"Page n: object" (2.4.4). The canvas corners carry two translucent overlays
-whose own dark ground keeps their contrast independent of the scan beneath
-(1.4.3): the page-number chip is `aria-hidden` — it repeats what the toolbar's
-input already exposes — while the attribution (dedication + license) is real
-content whose links are ordinary anchors in the tab order. The record page
+confirmation and load failures (4.1.3). The controls float over the scan in
+bubbles whose ground is the viewer's grey at 85 % opacity, blurred, so their
+contrast barely depends on the scan beneath (1.4.11; to be verified in Phase
+C). A record of several pages has a page list at the right edge, headed by the
+page controls - a group named "Turning pages" - while the toolbar keeps the
+rest; a single page has no page list, and on a narrow screen, where the list
+would take the scan's width, the toolbar turns the pages itself. The current
+thumbnail carries `aria-current`; thumbnails are decorative (`alt=""`) with
+the visible page number as the row's name. Gallery thumbnails on the record
+page are links named "Page n: object" (2.4.4). A corner of the canvas carries
+the attribution (dedication + license) on a translucent overlay whose own dark
+ground keeps its contrast independent of the scan beneath (1.4.3); its links
+are ordinary anchors in the tab order. Around the page, a blurred copy of its
+thumbnail replaces a flat grey; it is decoration, `aria-hidden`. Two fingers
+turn the page as well as zoom it (only once they have twisted past a
+threshold, so an unsteady pinch does not); the toolbar's rotate buttons do the
+same with a single pointer (2.5.1). The record page
 embeds the same viewer beside the
 description when a record is digitized — beside it from 1280 px up, and on
 medium viewports (861–1279 px) above it in one scrolling right column, since
 three side-by-side panes would squeeze the viewer into an unusable sliver
 with overlapping controls (1.4.10 reflow); on a small screen (narrow, or
-shorter than 601 px) everything stacks and the document scrolls, the viewer
-taking a whole viewport on a short one so that a phone held sideways shows the
-scan on every row once the header is scrolled away — the fullscreen viewer
-page does the same there. Page-turn keys are scoped to the
+shorter than 601 px) it is a view of its own (see "Record page" below). The
+viewer's own page takes a whole viewport on a short screen, so that a phone
+held sideways shows the scan on every row once the header is scrolled away.
+Page-turn keys are scoped to the
 viewer itself when embedded (arrow keys must keep scrolling the description and
 walking the tree beside it), while the viewer's own page — whose whole surface
 is the viewer — handles them document-wide. Where the browser has a Fullscreen
@@ -209,11 +225,29 @@ itself) that takes the whole viewer — toolbar, rail and canvas — so the scan
 gets the screen and the controls stay reachable; iPhone Safari has no such
 API, so no control appears there and the short-viewport layout above is what
 serves that reader. The two commands are named apart: "Open on its own page"
-routes to the viewer page, "Full screen" is the browser's. The splitters carry the old portal's
-fold-away triangles as real, separately focusable buttons (never nested inside
-the separator widget); a folded pane leaves its expand chevron in place, and
-the stacked narrow layout — where the splitters do not exist — always shows
-every pane, so nothing can be folded beyond reach.
+routes to the viewer page, "Full screen" is the browser's.
+
+**Record page** (reworked with the panes): from 861 px up the tree, the
+description and the scan are panes running to the window's edges, each with
+its own scroll area. The tree and the description fold away from a button in
+their own header row ("Hide the archival description tree", "… column"),
+separate from the splitter's `separator` widget; a folded pane leaves a narrow
+strip whose single button, named "Show …" and carrying the name as a tooltip,
+brings it back, so nothing folds beyond reach. In the description's header
+row the record's actions drop their visible labels while the description is
+narrow; each keeps its accessible name, and the tooltip that shows the label
+is not announced a second time. "Order" keeps its label. Above the record's
+name, its fund and the institution keeping it are links; an icon tells a
+sighted reader which is which, and the server's label ("Fund",
+"Institution") is the link's accessible description, shown as a tooltip too.
+On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
+is dragged: the page shows one view at a time - the description, or the scan
+filling the screen above the bar - picked in a tab list ("Record views") in a
+bar fixed at the bottom. The tree opens from the same bar as a drawer, a
+modal dialog (focus kept inside, Escape or a tap beside it closes it, and so
+does its own "Close" button), which closes by itself once a record is picked;
+the button that opens it says so (`aria-haspopup="dialog"`, `aria-expanded`).
+The description keeps where the reader was in it while they look at the scan.
 
 **Home page entry points and footer band** (added with the feature, same
 criteria): each configured group is a `<section>` named by its own `<h2>`, so a
