@@ -7,7 +7,6 @@ export interface RememberedTree {
   nodes: LoadedNode[];
   collapsed: Set<string>;
   scrollTop: number;
-  scrollLeft: number;
 }
 
 /**
@@ -41,7 +40,6 @@ export function rememberTree(rootUuid: string, nodes: LoadedNode[], collapsed: S
     nodes,
     collapsed,
     scrollTop: known?.scrollTop ?? 0,
-    scrollLeft: known?.scrollLeft ?? 0,
   });
   if (trees.size > TREE_LIMIT) {
     const oldest = trees.keys().next().value;
@@ -51,11 +49,10 @@ export function rememberTree(rootUuid: string, nodes: LoadedNode[], collapsed: S
   }
 }
 
-export function rememberTreeScroll(rootUuid: string, scrollTop: number, scrollLeft: number) {
+export function rememberTreeScroll(rootUuid: string, scrollTop: number) {
   const tree = trees.get(rootUuid);
   if (tree !== undefined) {
     tree.scrollTop = scrollTop;
-    tree.scrollLeft = scrollLeft;
   }
 }
 

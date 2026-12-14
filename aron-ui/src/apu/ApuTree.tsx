@@ -178,7 +178,6 @@ const useStyles = makeStyles({
   },
   current: {
     cursor: "default",
-    ":hover": { textDecorationLine: "none" },
   },
   more: {
     fontSize: tokens.fontSizeBase200,
@@ -391,7 +390,6 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
     scrollToRestore.current = null;
     if (kept !== null) {
       pane.scrollTop = kept.scrollTop;
-      pane.scrollLeft = kept.scrollLeft;
     }
     const row = currentRowRef.current;
     const branch = currentBranchRef.current;
@@ -508,7 +506,7 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
 
   const rememberScroll = () => {
     if (loadedRoot !== undefined && paneRef.current !== null) {
-      rememberTreeScroll(loadedRoot, paneRef.current.scrollTop, paneRef.current.scrollLeft);
+      rememberTreeScroll(loadedRoot, paneRef.current.scrollTop);
     }
   };
 
