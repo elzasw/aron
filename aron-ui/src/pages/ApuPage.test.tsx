@@ -26,6 +26,7 @@ vi.mock("openseadragon", () => ({
       goHome: vi.fn(),
       getRotation: vi.fn(() => 0),
       setRotation: vi.fn(),
+      setMargins: vi.fn(),
     },
   })),
 }));

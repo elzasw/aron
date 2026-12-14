@@ -11,6 +11,42 @@ export interface OsdViewportHandle {
   rotateBy(degrees: number): void;
 }
 
+/** How far the host's controls reach over the canvas from each side, in pixels. */
+export interface ViewportMargins {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const NO_MARGINS: ViewportMargins = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** Screen pixels one pixel of the scan may cover at the closest zoom. */
+const MAX_ZOOM_PIXEL_RATIO = 4;
+
+/** How far, in degrees, two fingers twist before a pinch turns the page. */
+const PINCH_ROTATE_THRESHOLD = 10;
+
+/** The direction, in degrees, of the line from one finger to the other. */
+function lineAngle(first: OpenSeadragon.Point, second: OpenSeadragon.Point): number {
+  return (Math.atan2(first.y - second.y, first.x - second.x) * 180) / Math.PI;
+}
+
+/** The turn from one direction to another, the short way: -180 to 180 degrees. */
+function turnBetween(from: number, to: number): number {
+  return ((to - from + 540) % 360) - 180;
+}
+
+/** What the reader does on the canvas to move the view away from the fitted page. */
+const READER_MOVES = [
+  "canvas-drag",
+  "canvas-scroll",
+  "canvas-pinch",
+  "canvas-key",
+  "canvas-click",
+  "canvas-double-click",
+] as const;
+
 interface OsdViewportProps {
   source: OsdSource;
   /** Accessible name of the canvas region - the current page's label. */
@@ -23,6 +59,12 @@ interface OsdViewportProps {
   navigatorVisible?: boolean;
   /** Keep zoom and position when a new page opens (comparing the same spot across pages). */
   preserveViewport?: boolean;
+  /**
+   * The parts of the canvas the host's controls cover: the page is fitted into
+   * the rest, and may still be moved under them. Pass the same object while the
+   * values stay the same.
+   */
+  margins?: ViewportMargins;
 }
 
 /**
@@ -37,7 +79,15 @@ interface OsdViewportProps {
  * and reimplementing it would duplicate the library.
  */
 const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function OsdViewport(
-  { source, label, describedBy, onOpenFailed, navigatorVisible = false, preserveViewport = false },
+  {
+    source,
+    label,
+    describedBy,
+    onOpenFailed,
+    navigatorVisible = false,
+    preserveViewport = false,
+    margins = NO_MARGINS,
+  },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -77,6 +127,33 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
     applyViewSettings();
   });
 
+  // Fitted until the reader moves the view. While it stays fitted, a resized
+  // viewer or changed margins fit the page again, so it stays centred in the
+  // visible part rather than keeping a scale and place meant for another size.
+  const fittedRef = useRef(true);
+  const refitPendingRef = useRef(false);
+  const marginsRef = useRef(margins);
+  const applyMargins = () => {
+    const viewer = viewerRef.current;
+    if (viewer === null) {
+      return;
+    }
+    viewer.viewport.setMargins(marginsRef.current);
+    // the overview map keeps its corner of the visible part, beside the controls
+    const navigatorElement = (viewer as unknown as { navigator?: { element?: HTMLElement } })
+      .navigator?.element;
+    if (navigatorElement !== undefined) {
+      navigatorElement.style.marginLeft = `${marginsRef.current.left}px`;
+    }
+    if (fittedRef.current) {
+      viewer.viewport.goHome(true);
+    }
+  };
+  useEffect(() => {
+    marginsRef.current = margins;
+    applyMargins();
+  }, [margins]);
+
   useEffect(() => {
     const request = ++openRequestRef.current;
     let cancelled = false;
@@ -98,9 +175,67 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
           showNavigator: true,
           navigatorPosition: "BOTTOM_LEFT",
           animationTime: reducedMotion ? 0 : undefined,
+          // past the scan's own resolution - OpenSeadragon stops at 1.1 screen
+          // pixels per image pixel, too soon to make out a faded hand
+          maxZoomPixelRatio: MAX_ZOOM_PIXEL_RATIO,
+          viewportMargins: marginsRef.current,
         });
-        viewerRef.current.addHandler("open-failed", () => onOpenFailedRef.current?.());
+        const viewer = viewerRef.current;
+        viewer.addHandler("open-failed", () => onOpenFailedRef.current?.());
+        // a new page opens fitted, unless the reader locked the view across pages
+        viewer.addHandler("open", () => {
+          if (!viewSettingsRef.current.preserveViewport) {
+            fittedRef.current = true;
+          }
+        });
+        for (const move of READER_MOVES) {
+          viewer.addHandler(move, () => {
+            fittedRef.current = false;
+          });
+        }
+        // two fingers turn the page too, to any angle - but only once they
+        // have twisted past the threshold since touching down, so an unsteady
+        // pinch only zooms. OpenSeadragon's own pinchRotate has no threshold.
+        let turningPinch: string | null = null;
+        viewer.addHandler("canvas-pinch", (event) => {
+          const pinch = event as OpenSeadragon.CanvasPinchEvent;
+          const [first, second] = pinch.gesturePoints;
+          const twoFingers = pinch.pointerType === "touch" && first !== undefined && second !== undefined;
+          if (!twoFingers) {
+            return;
+          }
+          const fingers = `${first.id}@${first.contactTime}:${second.id}@${second.contactTime}`;
+          if (turningPinch !== fingers) {
+            const twist = turnBetween(
+              lineAngle(first.contactPos, second.contactPos),
+              lineAngle(first.currentPos, second.currentPos),
+            );
+            if (Math.abs(twist) < PINCH_ROTATE_THRESHOLD) {
+              return;
+            }
+            turningPinch = fingers;
+          }
+          // from here on the page follows the fingers, starting where it was
+          const turn = turnBetween(
+            lineAngle(first.lastPos, second.lastPos),
+            lineAngle(first.currentPos, second.currentPos),
+          );
+          const pivot = viewer.viewport.pointFromPixel(pinch.center, true);
+          viewer.viewport.rotateTo(viewer.viewport.getRotation(true) + turn, pivot, true);
+        });
+        // right after a resize OpenSeadragon restores its own scale and centre,
+        // so the fit waits for the viewport change that follows
+        viewer.addHandler("resize", () => {
+          refitPendingRef.current = fittedRef.current;
+        });
+        viewer.addHandler("viewport-change", () => {
+          if (refitPendingRef.current) {
+            refitPendingRef.current = false;
+            viewer.viewport.goHome(true);
+          }
+        });
         applyViewSettings();
+        applyMargins();
       }
       if (openRequestRef.current === request) {
         // a descriptor URL string and an inline image source are legal at
@@ -125,9 +260,18 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
   );
 
   useImperativeHandle(ref, () => ({
-    zoomIn: () => viewerRef.current?.viewport.zoomBy(1.5).applyConstraints(),
-    zoomOut: () => viewerRef.current?.viewport.zoomBy(1 / 1.5).applyConstraints(),
-    home: () => viewerRef.current?.viewport.goHome(),
+    zoomIn: () => {
+      fittedRef.current = false;
+      viewerRef.current?.viewport.zoomBy(1.5).applyConstraints();
+    },
+    zoomOut: () => {
+      fittedRef.current = false;
+      viewerRef.current?.viewport.zoomBy(1 / 1.5).applyConstraints();
+    },
+    home: () => {
+      fittedRef.current = true;
+      viewerRef.current?.viewport.goHome();
+    },
     rotateBy: (degrees) => {
       const viewport = viewerRef.current?.viewport;
       viewport?.setRotation(viewport.getRotation() + degrees);
