@@ -32,14 +32,39 @@ import RecordNeighbours from "../RecordNeighbours";
 import { isRef } from "./DescriptionItems";
 import { ARCHDESC_ROOT_REF } from "./descriptionLayout";
 
+/** Marks a button that gives way in a row too narrow for all the labels. */
+const SHRINKS_ATTRIBUTE = "data-shrinks";
+
 const useStyles = makeStyles({
+  // one row: where the labels are too long for it - another language, a
+  // record already in the basket - the lesser actions give way and their
+  // labels are cut short, the calls to action stay whole
   actions: {
     display: "flex",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
     // at the row's right end, as in the phone's bar
     justifyContent: "flex-end",
     gap: tokens.spacingHorizontalS,
     paddingTop: tokens.spacingVerticalXS,
+    minWidth: 0,
+    "& > a, & > button": {
+      flexShrink: 0,
+    },
+    // down to its icon
+    [`& > [${SHRINKS_ATTRIBUTE}]`]: {
+      flexShrink: 1,
+      minWidth: "32px",
+    },
+    // a refused order's message takes a row of its own under the buttons
+    "&:has([role=alert])": {
+      flexWrap: "wrap",
+    },
+  },
+  shrinkingLabel: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
   // the phone's bar of actions: one row, as the header row of a narrow
   // description pane, in line with the page's text
@@ -53,12 +78,18 @@ const useStyles = makeStyles({
   // the steps to the neighbouring records, apart at the bar's left
   barStart: {
     marginRight: "auto",
-  },});
+  },
+});
 
 /** A record action: labelled, or only its icon with the label in a tooltip. */
 function ActionButton({ label, labelled, ...props }: ButtonProps & { label: string; labelled: boolean }) {
+  const styles = useStyles();
   if (labelled) {
-    return <Button {...props}>{label}</Button>;
+    return (
+      <Button {...props} {...{ [SHRINKS_ATTRIBUTE]: "" }}>
+        <span className={styles.shrinkingLabel}>{label}</span>
+      </Button>
+    );
   }
   // the button keeps its own accessible name, the tooltip is for the eye
   return (

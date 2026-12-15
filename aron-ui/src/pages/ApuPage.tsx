@@ -270,14 +270,12 @@ const useStyles = makeStyles({
   // the record's actions in a row of their own under it, in line with the
   // text below. Above the scrolling text, so they stand at one place whatever
   // the record's name takes and however far the reader has scrolled. A narrow
-  // description shows them as icons; in the narrowest pane they can still
-  // wrap, and the row grows.
+  // description shows them as icons.
   paneActions: {
     flexShrink: 0,
     paddingTop: 0,
     paddingLeft: tokens.spacingHorizontalXXXL,
     paddingRight: tokens.spacingHorizontalXXXL,
-    rowGap: tokens.spacingVerticalXS,
   },
   // folding happens only side by side; muted, as secondary to reading, until
   // the reader reaches for it
