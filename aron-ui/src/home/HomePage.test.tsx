@@ -1,9 +1,12 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import {
   ApuType,
   FilterKind,
   type LinkTile,
+  MenuItemCode,
   type SearchTile,
   TileKind,
   TileStyle,
@@ -106,6 +109,11 @@ vi.mock("../api/client", () => ({
   uiApi: { uiGetConfig: (...args: unknown[]) => uiGetConfig(...(args as [])) },
 }));
 
+function Address() {
+  const location = useLocation();
+  return <div data-testid="address">{location.pathname + location.search}</div>;
+}
+
 function renderHome() {
   return renderWithProviders(<HomePage />);
 }
@@ -156,6 +164,43 @@ describe("HomePage", () => {
 
     expect(await screen.findByRole("button", { name: "Search" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Mohlo by vás zajímat" })).toBeNull();
+  });
+
+  it("narrows the search to a section of the menu, and back to all of them", async () => {
+    uiGetConfig.mockImplementationOnce(() =>
+      Promise.resolve({
+        ...config,
+        menuItems: [
+          { code: MenuItemCode.Fund },
+          { code: MenuItemCode.ArchDesc },
+          { code: MenuItemCode.News },
+        ],
+      }),
+    );
+    renderWithProviders(
+      <Routes>
+        <Route index element={<HomePage />} />
+        <Route path="*" element={<Address />} />
+      </Routes>,
+    );
+
+    const types = await screen.findByRole("group", { name: "Change search type" });
+    // only the sections that are searches: news has nothing to look through
+    expect(within(types).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Archival fonds",
+      "Archival records",
+    ]);
+
+    const fonds = within(types).getByRole("button", { name: "Archival fonds" });
+    await userEvent.click(fonds);
+    expect(fonds.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(fonds);
+    expect(fonds.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("textbox", { name: "Search without a filter" })).toBeTruthy();
+
+    await userEvent.click(fonds);
+    await userEvent.type(screen.getByRole("textbox", { name: "Search in archival fonds" }), "Zámrsk{Enter}");
+    expect(screen.getByTestId("address").textContent).toBe("/fund?q=Z%C3%A1mrsk");
   });
 
   it("has no accessibility violations", async () => {

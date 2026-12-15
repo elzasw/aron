@@ -42,6 +42,14 @@
   },
   "home": {
     "searchPlaceholder": "Vyhledávání bez filtru",
+    "searchType": "Změnit typ vyhledávání",
+    "searchIn": {
+      "INSTITUTION": "Vyhledávání v archivech",
+      "FUND": "Vyhledávání v archivních souborech",
+      "FINDING_AID": "Vyhledávání v archivních pomůckách",
+      "ARCH_DESC": "Vyhledávání v archiváliích",
+      "ENTITY": "Vyhledávání v přístupových bodech"
+    },
     "searchButton": "Hledat"
   },
   "section": {

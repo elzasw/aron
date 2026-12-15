@@ -42,6 +42,14 @@
   },
   "home": {
     "searchPlaceholder": "Search without a filter",
+    "searchType": "Change search type",
+    "searchIn": {
+      "INSTITUTION": "Search in archives",
+      "FUND": "Search in archival fonds",
+      "FINDING_AID": "Search in finding aids",
+      "ARCH_DESC": "Search in archival records",
+      "ENTITY": "Search in access points"
+    },
     "searchButton": "Search"
   },
   "section": {
