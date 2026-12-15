@@ -525,6 +525,56 @@ describe("SearchView on a phone", () => {
   });
 });
 
+describe("SearchView on a phone, the results' bar", () => {
+  beforeEach(() => {
+    facets = BUILT_IN_FACETS;
+    response = RESPONSE;
+    setViewport(390, 800);
+  });
+
+  afterEach(() => setViewport(1024, 768));
+
+  it("stands for both pagers, the order and the page size behind its settings", async () => {
+    const user = userEvent.setup();
+    renderGeneralSearch();
+
+    const bar = await screen.findByRole("navigation", { name: "Result pagination" });
+    expect(within(bar).getByRole("combobox", { name: "Page" })).toHaveValue("1");
+    expect(within(bar).getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(
+      screen.queryByRole("navigation", { name: "Result pagination, below the results" }),
+    ).not.toBeInTheDocument();
+    // neither select is on the page itself
+    expect(screen.queryByRole("combobox", { name: "Sort by:" })).not.toBeInTheDocument();
+
+    await user.click(within(bar).getByRole("button", { name: "Order and page size" }));
+    // jsdom lays nothing out, so Fluent's focus trap never takes the popover
+    // for the active one and leaves it aria-hidden - in a browser it is not
+    const inSettings = { hidden: true };
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Per page:", ...inSettings }),
+      "20",
+    );
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ apuSearchRequest: expect.objectContaining({ size: 20 }) }),
+      ),
+    );
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Sort by:", ...inSettings }),
+      "DATE_ASC",
+    );
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          apuSearchRequest: expect.objectContaining({ sort: SortMode.DateAsc, size: 20 }),
+        }),
+      ),
+    );
+  });
+});
+
 describe("SearchView, a facet that waits for another", () => {
   const PARENT = "UNIT~TYPE";
   const DEPENDENT = "RECORD~TYPE";

@@ -32,7 +32,8 @@ Unreleased
   find related, cite, order - are in a bar of their own above it, with steps
   to the previous and the next record of the same level. The search
   filters open from the bar in a sidebar instead of standing above the
-  results.
+  results, and the pages, the order and the page size of the results are in
+  a bar above it.
 - Changed: the viewer's controls float over the scan, and a record of several
   pages is turned in its page list. The page is shown on its own blurred
   colours instead of a flat grey, zooms deeper and turns with two fingers.

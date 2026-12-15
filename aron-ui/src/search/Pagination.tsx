@@ -20,7 +20,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
 
-const PAGE_SIZES = [10, 20, 50];
+export const PAGE_SIZES = [10, 20, 50];
 // The window around the current page moves two pages a click and a capped
 // result is a thousand pages long: the old portal's ten-page jump covers the
 // distance between a neighbour and the ends.

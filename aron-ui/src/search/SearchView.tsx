@@ -34,12 +34,12 @@ import {
   TotalRelation,
   type TypeCount,
 } from "../api/generated";
-import { AppBarItems } from "../layout/AppBar";
+import { AppBarActions, AppBarItems } from "../layout/AppBar";
 import { useAppBarItemStyles } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
 import BarDrawer from "../layout/BarDrawer";
-import { STACKED } from "../layout/breakpoints";
+import { SHORT, STACKED } from "../layout/breakpoints";
 import useMediaQuery from "../layout/useMediaQuery";
 import { SECTIONS } from "../sections";
 import AdvancedSearchDialog from "./AdvancedSearchDialog";
@@ -58,6 +58,7 @@ import {
 import Pagination from "./Pagination";
 import RelatedChips from "./RelatedChips";
 import ResultList from "./ResultList";
+import ResultsBar from "./ResultsBar";
 
 const useStyles = makeStyles({
   root: {
@@ -245,7 +246,13 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   // reach - a modal dialog would take the bar, and its closing button, too
   const filtersOverPage = filtersInDrawer && filtersOpen;
   const pageInertProps = filtersOverPage ? { inert: "" as const } : {};
-  useAppChrome({ top: true, footer: true, inert: filtersOverPage });
+  // A phone held upright has the results' controls - the pages, the order,
+  // the page size - in a bar of their own above the phone's bar, in reach
+  // wherever the reader is in the list; held sideways two bars would take too
+  // much of the screen's height, and the pagers stay with the results.
+  const short = useMediaQuery(SHORT);
+  const resultsInBar = filtersInDrawer && !short;
+  useAppChrome({ top: true, footer: true, inert: filtersOverPage, actionsRow: resultsInBar });
   // the box follows the query in the URL (back/forward, shared link); adjusting
   // state during render costs one pass instead of an effect's cascade
   const [lastQuery, setLastQuery] = useState(query);
@@ -325,6 +332,10 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const submitQuery = () => update({ q: queryInput.trim() || null, p: null });
   const onPage = (p: number) => update({ p: p > 1 ? String(p) : null });
   const onSize = (s: number) => update({ s: s !== 10 ? String(s) : null, p: null });
+  // relevance is only offered with a query, where it is the automatic order:
+  // leaving the URL without one lets a later query-less view fall back to the
+  // section's default
+  const onSort = (sort: string) => update({ sort: sort === "RELEVANCE" ? null : sort, p: null });
 
   // The pager below the results leaves the reader at the end of a list that is
   // about to be replaced, so using it returns to the head of the results, as
@@ -332,8 +343,9 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   // next Tab would pull the view straight back down. The pager above needs
   // neither - whoever uses it is there already.
   const titleRef = useRef<HTMLElement>(null);
+  const showTop = () => titleRef.current?.scrollIntoView({ block: "start" });
   const toTop = () => {
-    titleRef.current?.scrollIntoView({ block: "start" });
+    showTop();
     titleRef.current?.focus({ preventScroll: true });
   };
 
@@ -579,35 +591,55 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
                 })}
               </nav>
             )}
-            <Pagination
-              page={page}
-              size={size}
-              total={search.data.total}
-              onPage={onPage}
-              onSize={onSize}
-              controls={
-                <div className={styles.sortRow}>
-                  <label htmlFor="search-sort">{t("search.sortLabel")}</label>
-                  <Select
-                    id="search-sort"
-                    value={shownSort}
-                    onChange={(_, data) => {
-                      // relevance is only offered with a query, where it is the
-                      // automatic order: leaving the URL without one lets a later
-                      // query-less view fall back to the section's default
-                      const automatic = data.value === "RELEVANCE";
-                      update({ sort: automatic ? null : data.value, p: null });
-                    }}
-                  >
-                    {sortOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {t(`search.sort.${option}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              }
-            />
+            {resultsInBar ? (
+              <AppBarActions>
+                <ResultsBar
+                  page={page}
+                  size={size}
+                  total={search.data.total}
+                  // the list is replaced under a reader who may be anywhere in
+                  // it; the focus stays on the bar, which has not moved
+                  onPage={(p) => {
+                    onPage(p);
+                    showTop();
+                  }}
+                  onSize={(s) => {
+                    onSize(s);
+                    showTop();
+                  }}
+                  sort={shownSort}
+                  sortOptions={sortOptions}
+                  onSort={(sort) => {
+                    onSort(sort);
+                    showTop();
+                  }}
+                />
+              </AppBarActions>
+            ) : (
+              <Pagination
+                page={page}
+                size={size}
+                total={search.data.total}
+                onPage={onPage}
+                onSize={onSize}
+                controls={
+                  <div className={styles.sortRow}>
+                    <label htmlFor="search-sort">{t("search.sortLabel")}</label>
+                    <Select
+                      id="search-sort"
+                      value={shownSort}
+                      onChange={(_, data) => onSort(data.value)}
+                    >
+                      {sortOptions.map((option) => (
+                        <option key={option} value={option}>
+                          {t(`search.sort.${option}`)}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                }
+              />
+            )}
           </>
         )}
         {/* One live region, always mounted: filters and paging apply without a
@@ -625,7 +657,7 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
         {/* the pager again where a reader who went through the page ends up. The
             sort stays above only: it was never below, and it reorders the whole
             list rather than moving within it */}
-        {search.data && search.data.items.length > 0 && (
+        {search.data && search.data.items.length > 0 && !resultsInBar && (
           <Pagination
             label={t("search.paginationBottom")}
             page={page}

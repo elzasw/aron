@@ -98,7 +98,13 @@ Architectural properties that carry most of the accessibility weight:
   and has its filters in a sidebar opened from the bar's "Filters" button
   (`aria-expanded`, its name giving the number of filters applied; the same
   button closes it, as do Escape and the sidebar's "Show N results" button,
-  and the focus returns to it; the page under the sidebar is `inert`), and
+  and the focus returns to it; the page under the sidebar is `inert`). Held
+  upright, a phone has the results' controls in a bar above that one, a
+  `navigation` landmark in place of both pagers: a step to either side, a
+  native select of every page ("3 / 343", named "Page"), and one button that
+  opens the order and the page size in a popover, which takes the focus and
+  gives it back. After a change the list is shown from its head, the focus
+  left on the bar. Besides,
   the header is the logo alone, so that a row of wrapped tabs does not take a
   phone screen's height from the content (WCAG 1.4.10 reflow; verification
   pending, see §4). The sections, the language and the order basket move to a
