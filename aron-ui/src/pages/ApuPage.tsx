@@ -30,6 +30,7 @@ import { useParams } from "react-router-dom";
 import { ApuType, ResponseError } from "../api/generated";
 import ApuTree from "../apu/ApuTree";
 import DescriptionBody, { useWideDescription } from "../apu/description/DescriptionBody";
+import ScanTeaser from "../apu/description/ScanTeaser";
 import { DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
 import RecordActions from "../apu/description/RecordActions";
 import { useApuDetail } from "../apu/useApuDetail";
@@ -607,6 +608,12 @@ export default function ApuPage() {
         data={data}
         galleryDaos={galleryDaos}
         withActions={!descriptionColumn && !actionsInBar}
+        scanTeaser={
+          mobileBar &&
+          embeddedDao !== undefined && (
+            <ScanTeaser dao={embeddedDao} onOpen={() => showMobileView("scan")} />
+          )
+        }
         className={styles.rootContent}
         bodyRef={setDescriptionBody}
       />

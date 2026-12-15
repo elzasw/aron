@@ -1,6 +1,6 @@
 import { Subtitle2, Text, Title2, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
 import { Archive16Regular, BuildingBank16Regular } from "@fluentui/react-icons";
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -121,9 +121,12 @@ export default function DescriptionBody({
   data,
   galleryDaos,
   withActions,
+  scanTeaser,
   className,
   bodyRef,
 }: {
+  /** The way to the record's scan where it is not beside the description (ScanTeaser). */
+  scanTeaser?: ReactNode;
   data: ApuDetail;
   /** The digital objects not embedded in the viewer, offered as links. */
   galleryDaos: DigitalObjectInfo[];
@@ -148,6 +151,7 @@ export default function DescriptionBody({
         {holding.length > 0 && <FundHeader references={holding} />}
         <Title2 as="h1">{data.name}</Title2>
         {data.description && <Text size={400}>{data.description}</Text>}
+        {scanTeaser}
         {withActions && <RecordActions data={data} />}
         {archdescRoot && (
           <Link to={`/apu/${archdescRoot.ref.uuid}`} className={styles.link}>

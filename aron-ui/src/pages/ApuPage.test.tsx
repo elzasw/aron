@@ -608,6 +608,40 @@ describe("ApuPage on a phone", () => {
     await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 300));
   });
 
+  it("shows the scan's first page in the description, with how many more there are, and opens the scan from it", async () => {
+    const [dao] = DIGITIZED.digitalObjects;
+    const morePages = [2, 3].map((position) => ({
+      id: `t${position}`,
+      fileType: FileType.Thumbnail,
+      position,
+      url: `/api/v1/daofile/t${position}`,
+    }));
+    detailByUuid.phone = {
+      ...PHONE_UNIT,
+      digitalObjects: [{ ...dao, files: [...dao.files, ...morePages] }],
+    };
+    renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+
+    const teaser = screen.getByRole("button", { name: "Show the preview +2 more" });
+    expect(within(teaser).getByRole("img")).toHaveAttribute("src", "/api/v1/daofile/t1");
+    fireEvent.click(teaser);
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("leaves the count out for a scan of one page, and the whole of it on a large screen", async () => {
+    detailByUuid.phone = PHONE_UNIT;
+    const { unmount } = renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    screen.getByRole("button", { name: "Show the preview" });
+    unmount();
+
+    setViewport(1280, 900);
+    renderRecord("phone");
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    expect(screen.queryByRole("button", { name: /Show the preview/ })).toBeNull();
+  });
+
   it("opens the tree as a sidebar over the view, gone once a record is picked", async () => {
     detailByUuid.root = ROOT_UNIT;
     detailByUuid.phone = PHONE_UNIT;

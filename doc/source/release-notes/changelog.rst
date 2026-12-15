@@ -25,7 +25,9 @@ Unreleased
 - Changed: the record page's panes - tree, description, scan - run to the
   window's edges, and the tree and the description fold away from their own
   header rows. On a phone the description and the scan are shown one at a
-  time, picked in a bar at the bottom, and the tree opens over them.
+  time, picked in a bar at the bottom, and the tree opens over them. The
+  description of a record with a scan shows its first page's thumbnail and
+  how many more pages there are; a tap on it opens the scan.
 - Changed: on a phone the header is the logo alone. The sections and the
   language are in a menu, a sidebar opened from the right end of a bar at
   the window's bottom,
