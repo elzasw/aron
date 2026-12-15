@@ -539,7 +539,13 @@ describe("SearchView on a phone, the results' bar", () => {
     renderGeneralSearch();
 
     const bar = await screen.findByRole("navigation", { name: "Result pagination" });
-    expect(within(bar).getByRole("combobox", { name: "Page" })).toHaveValue("1");
+    const pageSelect = within(bar).getByRole("combobox", { name: "Page" });
+    expect(pageSelect).toHaveValue("1");
+    // the list is plain numbers, the current page's too; the number of pages
+    // stands in the closed select alone
+    const pageOptions = within(pageSelect).getAllByRole("option");
+    expect(pageOptions[0].textContent).toBe("1");
+    expect(within(bar).getByText(`1 / ${pageOptions.length}`)).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Previous page" })).toBeDisabled();
     expect(
       screen.queryByRole("navigation", { name: "Result pagination, below the results" }),

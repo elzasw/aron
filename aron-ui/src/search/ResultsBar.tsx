@@ -16,6 +16,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { PAGE_SIZES } from "./Pagination";
 
+const SELECT_ARROW_ROOM = "36px";
+
 const useStyles = makeStyles({
   // in line with the page's text, as the record's bar of actions
   bar: {
@@ -26,8 +28,31 @@ const useStyles = makeStyles({
     padding: `0 ${tokens.spacingHorizontalM}`,
     minWidth: 0,
   },
+  // one cell for both, so the select is as wide as the label over it needs
+  pageSelectWrapper: {
+    display: "inline-grid",
+  },
   pageSelect: {
+    gridArea: "1 / 1",
     minWidth: "88px",
+  },
+  pageSelectNative: {
+    color: "transparent",
+    // a desktop browser's list takes the select's colour
+    "> option": {
+      color: tokens.colorNeutralForeground1,
+    },
+  },
+  pageSelectLabel: {
+    gridArea: "1 / 1",
+    // above the select, which is positioned
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    // the select's own padding, and the room its arrow takes
+    padding: `0 ${SELECT_ARROW_ROOM} 0 ${tokens.spacingHorizontalM}`,
+    pointerEvents: "none",
+    whiteSpace: "nowrap",
   },
   // apart at the bar's right
   settings: {
@@ -88,22 +113,27 @@ export default function ResultsBar({
         disabled={isFirstPage}
         onClick={() => onPage(page - 1)}
       />
-      <Select
-        className={styles.pageSelect}
-        aria-label={t("search.pageSelect")}
-        value={String(shownPage)}
-        onChange={(_, data) => onPage(Number(data.value))}
-      >
-        {/* a native select shows its chosen option's own text: that one alone
-            carries the number of pages, the list stays plain numbers */}
-        {pages.map((option) => (
-          <option key={option} value={option}>
-            {option === shownPage
-              ? t("search.pageOfTotal", { page: option, total: pageCount })
-              : option}
-          </option>
-        ))}
-      </Select>
+      {/* a native select shows its chosen option's own text, so the number of
+          pages cannot stand in the closed select without standing in the list
+          too: the select's own text is hidden and the label lies over it */}
+      <span className={styles.pageSelectWrapper}>
+        <Select
+          className={styles.pageSelect}
+          select={{ className: styles.pageSelectNative }}
+          aria-label={t("search.pageSelect")}
+          value={String(shownPage)}
+          onChange={(_, data) => onPage(Number(data.value))}
+        >
+          {pages.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </Select>
+        <span className={styles.pageSelectLabel} aria-hidden="true">
+          {t("search.pageOfTotal", { page: shownPage, total: pageCount })}
+        </span>
+      </span>
       <Button
         icon={<ChevronRight20Regular />}
         aria-label={t("search.nextPage")}
