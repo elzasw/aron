@@ -33,6 +33,7 @@ Unreleased
 - Changed: the viewer's controls float over the scan, and a record of several
   pages is turned in its page list. The page is shown on its own blurred
   colours instead of a flat grey, zooms deeper and turns with two fingers.
+  On a phone the controls are at the viewer's bottom.
 - New: the description tree keeps the rows above the open branch at its top
   while the branch scrolls, ends a long name in an ellipsis instead of
   scrolling sideways, and has a button that brings the open record back into

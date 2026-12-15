@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DigitalObjectInfo, TextRun } from "../api/generated";
 import { serverContextPath } from "../serverContext";
-import { STACK_MAX_WIDTH } from "../layout/breakpoints";
+import { STACK_MAX_WIDTH, STACKED, media } from "../layout/breakpoints";
 import useMediaQuery from "../layout/useMediaQuery";
 import PageBackdrop from "./PageBackdrop";
 import PageControls from "./PageControls";
@@ -88,6 +88,22 @@ const useStyles = makeStyles({
   // the layers above the canvas; later in the document than the canvas would
   // be, so the tab order stays toolbar, page list, canvas
   toolbarLayer: {
+    position: "relative",
+    zIndex: 1,
+    paddingTop: tokens.spacingVerticalXS,
+    paddingLeft: `calc(${insetLeft} + ${tokens.spacingHorizontalXS})`,
+    paddingRight: tokens.spacingHorizontalXS,
+    pointerEvents: "none",
+    // on a phone the toolbar is at the viewer's bottom, within the thumb's
+    // reach; still first in the document and the tab order
+    [media(STACKED)]: {
+      order: 1,
+      paddingTop: 0,
+      paddingBottom: tokens.spacingVerticalXS,
+    },
+  },
+  // the name stays at the top, wherever the toolbar is
+  titleLayer: {
     position: "relative",
     zIndex: 1,
     paddingTop: tokens.spacingVerticalXS,
@@ -220,44 +236,55 @@ function Runs({ runs, linkClassName }: { runs: TextRun[]; linkClassName: string 
 }
 
 /**
- * How far the toolbar and the page list reach over the canvas, from the top
- * and from the right. Measured, as they follow their content and the list is
- * hidden on a phone.
+ * How far the controls reach over the canvas: the toolbar from the top - on a
+ * phone from the bottom, the name alone at the top - and the page list from
+ * the right. Measured, as they follow their content and the list is hidden on
+ * a phone.
  */
 function useCoveredMargins(
   rootRef: RefObject<HTMLDivElement | null>,
   toolbarRef: RefObject<HTMLDivElement | null>,
   railRef: RefObject<HTMLDivElement | null>,
+  titleRef: RefObject<HTMLDivElement | null>,
   active: boolean,
   railShown: boolean,
+  titled: boolean,
 ): ViewportMargins {
   const [margins, setMargins] = useState(NO_MARGINS);
   useEffect(() => {
     const root = rootRef.current;
     const toolbar = toolbarRef.current;
     const rail = railRef.current;
+    const title = titleRef.current;
     const canMeasure = active && root !== null && toolbar !== null && typeof ResizeObserver !== "undefined";
     if (!canMeasure) {
       return;
     }
     const measure = () => {
       const rootBox = root.getBoundingClientRect();
-      const top = Math.round(toolbar.getBoundingClientRect().bottom - rootBox.top);
+      const toolbarBox = toolbar.getBoundingClientRect();
+      // where the stylesheet put the toolbar, read off the layout
+      const toolbarAtBottom = toolbarBox.top - rootBox.top > rootBox.bottom - toolbarBox.bottom;
+      const topEdge = toolbarAtBottom ? title : toolbar;
+      const top =
+        topEdge !== null ? Math.round(topEdge.getBoundingClientRect().bottom - rootBox.top) : 0;
+      const bottom = toolbarAtBottom ? Math.round(rootBox.bottom - toolbarBox.top) : 0;
       const right = rail !== null ? Math.round(rootBox.right - rail.getBoundingClientRect().left) : 0;
       // the same object while nothing moved: OsdViewport refits on a new one
       setMargins((current) => {
-        const unchanged = current.top === top && current.right === right;
-        return unchanged ? current : { ...NO_MARGINS, top, right };
+        const unchanged =
+          current.top === top && current.right === right && current.bottom === bottom;
+        return unchanged ? current : { ...NO_MARGINS, top, right, bottom };
       });
     };
     const observer = new ResizeObserver(measure);
-    for (const element of [root, toolbar, rail]) {
+    for (const element of [root, toolbar, rail, title]) {
       if (element !== null) {
         observer.observe(element);
       }
     }
     return () => observer.disconnect();
-  }, [rootRef, toolbarRef, railRef, active, railShown]);
+  }, [rootRef, toolbarRef, railRef, titleRef, active, railShown, titled]);
   return margins;
 }
 
@@ -323,6 +350,7 @@ export default function DaoViewer({
   const rootRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
   const browserFullscreen = useFullscreen(rootRef);
   const hintId = useId();
 
@@ -332,7 +360,16 @@ export default function DaoViewer({
   // squeeze the image into a stamp, and the toolbar turns the pages
   const narrow = useMediaQuery(`(max-width: ${STACK_MAX_WIDTH}px)`);
   const railShown = pages.length > 1 && !narrow;
-  const coveredMargins = useCoveredMargins(rootRef, toolbarRef, railRef, hasPages, railShown);
+  const titled = title !== undefined;
+  const coveredMargins = useCoveredMargins(
+    rootRef,
+    toolbarRef,
+    railRef,
+    titleRef,
+    hasPages,
+    railShown,
+    titled,
+  );
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [status, setStatus] = useState("");
   const [openFailed, setOpenFailed] = useState(false);
@@ -428,8 +465,12 @@ export default function DaoViewer({
     // the handler only reacts to page-turn keys bubbling from the controls below
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div ref={rootRef} className={styles.root} onKeyDown={onKeyDown}>
+      {title !== undefined && (
+        <div ref={titleRef} className={styles.titleLayer}>
+          <h1 className={mergeClasses(styles.bubble, styles.title)}>{title}</h1>
+        </div>
+      )}
       <div ref={toolbarRef} className={styles.toolbarLayer}>
-        {title !== undefined && <h1 className={mergeClasses(styles.bubble, styles.title)}>{title}</h1>}
         <ViewerToolbar
           pageCount={pages.length}
           currentIndex={page.index}

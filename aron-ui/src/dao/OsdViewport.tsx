@@ -144,6 +144,7 @@ const OsdViewport = forwardRef<OsdViewportHandle, OsdViewportProps>(function Osd
       .navigator?.element;
     if (navigatorElement !== undefined) {
       navigatorElement.style.marginLeft = `${marginsRef.current.left}px`;
+      navigatorElement.style.marginBottom = `${marginsRef.current.bottom}px`;
     }
     if (fittedRef.current) {
       viewer.viewport.goHome(true);

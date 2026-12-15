@@ -201,7 +201,10 @@ contrast barely depends on the scan beneath (1.4.11; to be verified in Phase
 C). A record of several pages has a page list at the right edge, headed by the
 page controls - a group named "Turning pages" - while the toolbar keeps the
 rest; a single page has no page list, and on a narrow screen, where the list
-would take the scan's width, the toolbar turns the pages itself. The current
+would take the scan's width, the toolbar turns the pages itself. On a small
+screen the toolbar sits at the viewer's bottom, within the thumb's reach; it
+stays first in the document, so the tab order there runs toolbar, then scan,
+against the visual one. The current
 thumbnail carries `aria-current`; thumbnails are decorative (`alt=""`) with
 the visible page number as the row's name. Gallery thumbnails on the record
 page are links named "Page n: object" (2.4.4). A corner of the canvas carries
