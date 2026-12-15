@@ -116,22 +116,29 @@ export default function AppBar({
   slotRef,
   actionsSlotRef,
   actionsInert,
+  menuOpen,
+  onMenuOpenChange,
 }: {
   slotRef: (slot: HTMLElement | null) => void;
   actionsSlotRef: (slot: HTMLElement | null) => void;
   /** The actions out of reach with the page they belong to (AppChrome.inert). */
   actionsInert: boolean;
+  /** The menu's sidebar is open: the frame keeps the page out of reach meanwhile. */
+  menuOpen: boolean;
+  onMenuOpenChange: (open: boolean) => void;
 }) {
   const styles = useStyles();
   const inertProps = actionsInert ? { inert: "" as const } : {};
+  // under the menu the page's own items would open a second sidebar
+  const menuInertProps = menuOpen ? { inert: "" as const } : {};
   return (
     <>
       <div ref={actionsSlotRef} className={styles.actions} {...inertProps} />
       <div className={styles.bar}>
-        <div ref={slotRef} className={styles.pageItems} />
+        <div ref={slotRef} className={styles.pageItems} {...menuInertProps} />
         <div className={styles.end}>
           <BasketButton inBar />
-          <AppMenu />
+          <AppMenu open={menuOpen} onOpenChange={onMenuOpenChange} />
         </div>
       </div>
     </>

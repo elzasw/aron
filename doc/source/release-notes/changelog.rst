@@ -27,7 +27,8 @@ Unreleased
   header rows. On a phone the description and the scan are shown one at a
   time, picked in a bar at the bottom, and the tree opens over them.
 - Changed: on a phone the header is the logo alone. The sections and the
-  language are in a menu at the right end of a bar at the window's bottom,
+  language are in a menu, a sidebar opened from the right end of a bar at
+  the window's bottom,
   the order basket beside it once it holds something. A record's actions -
   find related, cite, order - are in a bar of their own above it, with steps
   to the previous and the next record of the same level. The search

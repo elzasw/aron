@@ -1,6 +1,7 @@
 import {
   createPresenceComponent,
   makeStyles,
+  mergeClasses,
   motionTokens,
   OverlayDrawer,
   tokens,
@@ -26,9 +27,15 @@ const useStyles = makeStyles({
     "--fui-Drawer--size": `calc(100vw - 2 * ${tokens.spacingHorizontalS})`,
     top: tokens.spacingHorizontalS,
     bottom: `calc(${APP_BAR_HEIGHT}px + ${tokens.spacingHorizontalS})`,
-    left: tokens.spacingHorizontalS,
     borderRadius: tokens.borderRadiusXLarge,
     zIndex: 10,
+  },
+  // clear of the screen's edge it slides in from
+  atStart: {
+    left: tokens.spacingHorizontalS,
+  },
+  atEnd: {
+    right: tokens.spacingHorizontalS,
   },
   // the page dimmed under the sidebar, the bar left clear; a tap on it closes
   // the sidebar
@@ -57,8 +64,14 @@ export default function BarDrawer({
   label,
   open,
   onClose,
+  position = "start",
+  className,
   children,
 }: {
+  /** The sidebar's own look, where it is not the page's. */
+  className?: string;
+  /** The side it slides in from: the side of the bar its button is at. */
+  position?: "start" | "end";
   /** The sidebar's accessible name. */
   label: string;
   open: boolean;
@@ -91,7 +104,12 @@ export default function BarDrawer({
         // Fluent paces a drawer by its size, a full-screen one at half a
         // second; this one moves at a small drawer's pace
         surfaceMotion={{ children: (Motion, motion) => <Motion {...motion} size="small" /> }}
-        className={styles.drawer}
+        className={mergeClasses(
+          styles.drawer,
+          position === "end" ? styles.atEnd : styles.atStart,
+          className,
+        )}
+        position={position}
         open={open}
         onOpenChange={(_, drawer) => {
           if (!drawer.open) {

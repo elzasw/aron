@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,10 +97,14 @@ describe("AppBar", () => {
         "href",
         "https://help.example/",
       );
-      const languages = within(menu).getByRole("group", { name: "Language" });
-      expect(within(languages).getByRole("menuitemradio", { name: /English/ })).toHaveAttribute(
-        "aria-checked",
-        "true",
+      // the languages are a row of buttons under the menu, the code alone to read
+      const languages = screen.getByRole("group", { name: "Language" });
+      const english = within(languages).getByRole("button", { name: "English (EN)" });
+      expect(english).toHaveTextContent(/^EN$/);
+      expect(english).toHaveAttribute("aria-pressed", "true");
+      expect(within(languages).getByRole("button", { name: "Čeština (CS)" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
       );
     } finally {
       takeBoxAway();
@@ -116,13 +120,31 @@ describe("AppBar", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("opens the menu as a sidebar over the page, closed by the button that opened it", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await openMenu(user);
+    expect(screen.getByRole("dialog", { name: "Main menu" })).toBeInTheDocument();
+    // the page under it is out of reach
+    expect(screen.getByRole("main", { hidden: true })).toHaveAttribute("inert");
+
+    const close = screen.getByRole("button", { name: "Close the menu" });
+    expect(close).toHaveAttribute("aria-expanded", "true");
+    await user.click(close);
+
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
+  });
+
   it("switches the language from the menu", async () => {
     const user = userEvent.setup();
     renderApp();
     await openMenu(user);
-    await user.click(screen.getByRole("menuitemradio", { name: /Čeština/ }));
+    await user.click(screen.getByRole("button", { name: "Čeština (CS)" }));
     expect(i18n.language).toBe("cs");
-    expect(await screen.findByRole("button", { name: "Nabídka" })).toBeInTheDocument();
+    // the sidebar stays open, its button now the one that closes it
+    expect(await screen.findByRole("button", { name: "Zavřít nabídku" })).toBeInTheDocument();
   });
 
   it("offers no menu where there is nothing to choose", async () => {

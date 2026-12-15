@@ -18,6 +18,8 @@
     "search": "Vyhledávání",
     "main": "Hlavní nabídka",
     "menu": "Nabídka",
+    "menuClose": "Zavřít nabídku",
+    "menuCloseShort": "Zavřít",
     "skipToContent": "Přejít na hlavní obsah",
     "breadcrumbs": "Navigační cesta",
     "language": "Jazyk",

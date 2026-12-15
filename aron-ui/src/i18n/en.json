@@ -18,6 +18,8 @@
     "search": "Search",
     "main": "Main menu",
     "menu": "Menu",
+    "menuClose": "Close the menu",
+    "menuCloseShort": "Close",
     "skipToContent": "Skip to main content",
     "breadcrumbs": "Breadcrumb",
     "language": "Language",

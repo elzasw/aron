@@ -110,8 +110,16 @@ Architectural properties that carry most of the accessibility weight:
   pending, see §4). The sections, the language and the order basket move to a
   bar fixed at the window's bottom, within the thumb's reach: "Menu" at its
   right end, a button inside the main-navigation landmark ("Main menu")
-  opening a menu of the section links (the current one marked
-  `aria-current`) and a "Language" group of radio items; the basket left of
+  (`aria-expanded`) opening a sidebar over the page, a dialog of the same
+  name with a menu of the section links (the current one marked
+  `aria-current` and highlighted; each section's colour is a stripe at its
+  row's edge, never behind the name) and, under it, a "Language" group of
+  buttons: the code alone to read, the name the language in full with the
+  code ("Čeština (CS)", WCAG 2.5.3), the one in effect `aria-pressed`. The
+  sidebar has the header's colours and is as tall as its content. The page
+  under it
+  is `inert`; the same button closes it, as do Escape and a tap on the
+  dimmed page, and the focus returns to the button. The basket is left of
   it once it holds something. A page puts its own items at the bar's left,
   as the record page does its views (`AppBar`), in a group named apart from
   the navigation. The record page's panes each scroll on their

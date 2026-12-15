@@ -145,6 +145,7 @@ export default function AppLayout() {
   const stacked = useMediaQuery(STACKED);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { data: info } = useQuery({
     queryKey: ["system-info"],
     queryFn: () => systemApi.systemGetInfo(),
@@ -179,7 +180,10 @@ export default function AppLayout() {
   // the deployment's footer columns, on the page they are configured for; see
   // FooterColumns for why they are not on every page
   const columns = location.pathname === "/" ? config?.homePage?.footer : undefined;
-  const frameInert = chrome.inert === true;
+  // the phone's menu is a sidebar over the page, which it keeps out of reach
+  // as a page's own sidebar does; no bar, no menu
+  const menuShown = stacked && menuOpen;
+  const frameInert = chrome.inert === true || menuShown;
   const inertProps = frameInert ? { inert: "" as const } : {};
   const actionsRowShown = stacked && chrome.actionsRow === true;
 
@@ -250,7 +254,15 @@ export default function AppLayout() {
                 <Breadcrumbs />
               </div>
             )}
-            <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+            {/* a page keeps its own content out of reach under its own
+                sidebar; under the menu's the frame does it for the page */}
+            <main
+              id={MAIN_ID}
+              ref={mainRef}
+              tabIndex={-1}
+              className={styles.main}
+              {...(menuShown ? { inert: "" as const } : {})}
+            >
               <Outlet />
             </main>
             {chrome.footer && footer}
@@ -268,6 +280,8 @@ export default function AppLayout() {
                 slotRef={setBarSlot}
                 actionsSlotRef={setActionsSlot}
                 actionsInert={frameInert}
+                menuOpen={menuShown}
+                onMenuOpenChange={setMenuOpen}
               />
             )}
           </div>
