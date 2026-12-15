@@ -28,6 +28,10 @@ Unreleased
   time, picked in a bar at the bottom, and the tree opens over them. The
   description of a record with a scan shows its first page's thumbnail and
   how many more pages there are; a tap on it opens the scan.
+- Changed: a fund's link to its records is a button among the record's
+  actions, "Seznam archiválií", so a phone has it in its bar of actions.
+  The actions stand at the right end of their row; beside a scan they have
+  a row of their own above the description, under the fold button's.
 - New: the record page's address names the page of the scan being shown
   (``?file=``), so a link to a record can open its scan at a given page, on
   a phone in the scan's view. A phone's address names the page while the

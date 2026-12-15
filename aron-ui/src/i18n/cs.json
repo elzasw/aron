@@ -171,6 +171,7 @@
     "showAll": "Zobrazit všechny ({{count}})",
     "hide": "Skrýt",
     "findRelated": "Najít související",
+    "fundRecords": "Seznam archiválií",
     "moreActionsFor": "Další akce se záznamem {{name}}",
     "previousRecord": "Předchozí záznam: {{name}}",
     "nextRecord": "Následující záznam: {{name}}",

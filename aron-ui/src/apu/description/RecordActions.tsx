@@ -16,6 +16,7 @@ import {
 import {
   MoreHorizontal20Regular,
   Search20Regular,
+  TextBulletListTree20Regular,
   TextQuote20Regular,
 } from "@fluentui/react-icons";
 import { useState } from "react";
@@ -28,11 +29,15 @@ import { relatedSearchUrl } from "../../search/filters";
 import CitationDialog from "../CitationDialog";
 import { citationIsOffered } from "../citations";
 import RecordNeighbours from "../RecordNeighbours";
+import { isRef } from "./DescriptionItems";
+import { ARCHDESC_ROOT_REF } from "./descriptionLayout";
 
 const useStyles = makeStyles({
   actions: {
     display: "flex",
     flexWrap: "wrap",
+    // at the row's right end, as in the phone's bar
+    justifyContent: "flex-end",
     gap: tokens.spacingHorizontalS,
     paddingTop: tokens.spacingVerticalXS,
   },
@@ -42,16 +47,13 @@ const useStyles = makeStyles({
     flexGrow: 1,
     flexWrap: "nowrap",
     alignItems: "center",
-    // at the right, under the thumb
-    justifyContent: "flex-end",
     padding: `0 ${tokens.spacingHorizontalM}`,
     minWidth: 0,
   },
   // the steps to the neighbouring records, apart at the bar's left
   barStart: {
     marginRight: "auto",
-  },
-});
+  },});
 
 /** A record action: labelled, or only its icon with the label in a tooltip. */
 function ActionButton({ label, labelled, ...props }: ButtonProps & { label: string; labelled: boolean }) {
@@ -96,6 +98,16 @@ export default function RecordActions({
   // offered only where the deployment has a citation form for this record
   // type, so the reader is never offered one that cannot be produced
   const citationOffered = citationIsOffered(uiConfig?.citations, data.apuType);
+  // a fund's way to its records: the root of its description tree. The
+  // deployment's name for the reference is long for a button, which has a
+  // short one of its own
+  const archdescRoot = data.parts
+    .flatMap((part) => part.items)
+    .filter(isRef)
+    .find((item) => item.code === ARCHDESC_ROOT_REF);
+  const archdescRootTarget = `/apu/${archdescRoot?.ref.uuid ?? ""}`;
+  const archdescRootHref = useHref(archdescRootTarget);
+  const openArchdescRoot = useLinkClickHandler<HTMLAnchorElement>(archdescRootTarget);
   return (
     <div className={mergeClasses(styles.actions, inBar && styles.bar, className)}>
       {inBar && (
@@ -151,6 +163,18 @@ export default function RecordActions({
             />
           )}
         </>
+      )}
+      {/* labelled everywhere, as the order is: the fund's call to action */}
+      {archdescRoot !== undefined && (
+        <Button
+          as="a"
+          href={archdescRootHref}
+          onClick={openArchdescRoot}
+          appearance="primary"
+          icon={<TextBulletListTree20Regular />}
+        >
+          {t("apu.fundRecords")}
+        </Button>
       )}
       {/* the server says which records can be ordered (the rule may rest on
           items that are not displayed); the deployment flag also hides the

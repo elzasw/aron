@@ -159,6 +159,7 @@
     "showAll": "Show all ({{count}})",
     "hide": "Hide",
     "findRelated": "Find related",
+    "fundRecords": "List of records",
     "moreActionsFor": "More actions for {{name}}",
     "previousRecord": "Previous record: {{name}}",
     "nextRecord": "Next record: {{name}}",

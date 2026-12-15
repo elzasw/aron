@@ -362,6 +362,26 @@ describe("ApuPage with digital objects", () => {
     screen.getByRole("link", { name: "Originator 99" });
   });
 
+  it("offers a fund's records among its actions, under a short label", async () => {
+    detailByUuid.fund = {
+      ...FUND_INFO,
+      parts: [
+        ...FUND_INFO.parts,
+        {
+          code: "PT_FUND_INFO",
+          label: "Fund info",
+          viewType: PartViewType.Standalone,
+          items: [reference("ARCHDESC~ROOT~REF", "Records in the fonds", "root-1", "Parish office")],
+        },
+      ],
+    };
+    renderRecord("fund");
+    await screen.findByRole("heading", { level: 1, name: "Privilegia" });
+    expect(screen.getByRole("link", { name: "List of records" })).toHaveAttribute("href", "/apu/root-1");
+    expect(screen.queryByText("Records in the fonds")).toBeNull();
+    detailByUuid.fund = FUND_INFO;
+  });
+
   it("lays a structured value out as a table and keeps it out of a summary", async () => {
     const { container } = renderRecord("fund");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });

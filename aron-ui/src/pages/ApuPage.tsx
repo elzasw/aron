@@ -255,23 +255,28 @@ const useStyles = makeStyles({
     minHeight: 0,
     width: `var(${DESCRIPTION_WIDTH_VAR}, ${DEFAULT_DESCRIPTION_WIDTH}px)`,
   },
-  // the record's actions at the start, level with the text below, the fold
-  // button at the end; room above, so the buttons do not hang from the pane's
-  // edge, and below, so the scrolled text does not run up to them. A narrow
-  // description shows the actions as icons; in the narrowest pane they can
-  // still wrap, and the row grows.
+  // a row for the fold button alone, at its end; it does not scroll with the
+  // text. There in every record, the button or not, so the title stands at
+  // one height whether the description folds
   paneHeader: {
     display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    columnGap: tokens.spacingHorizontalS,
+    justifyContent: "flex-end",
+    alignItems: "center",
     flexShrink: 0,
     boxSizing: "border-box",
-    minHeight: PANE_HEADER_HEIGHT,
-    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalM} ${tokens.spacingHorizontalXXXL}`,
+    height: PANE_HEADER_HEIGHT,
+    padding: `0 ${tokens.spacingHorizontalS}`,
   },
+  // the record's actions in a row of their own under it, in line with the
+  // text below. Above the scrolling text, so they stand at one place whatever
+  // the record's name takes and however far the reader has scrolled. A narrow
+  // description shows them as icons; in the narrowest pane they can still
+  // wrap, and the row grows.
   paneActions: {
+    flexShrink: 0,
     paddingTop: 0,
+    paddingLeft: tokens.spacingHorizontalXXXL,
+    paddingRight: tokens.spacingHorizontalXXXL,
     rowGap: tokens.spacingVerticalXS,
   },
   // folding happens only side by side; muted, as secondary to reading, until
@@ -422,8 +427,8 @@ const useStyles = makeStyles({
       paddingTop: tokens.spacingVerticalXL,
     },
   },
-  // its pane's header row stands in for most of the room above; the rest keeps
-  // the record's actions there off the text
+  // its pane's rows above stand in for most of the room there; the rest keeps
+  // the record's actions off the text
   rootInPane: {
     [media(SIDE_BY_SIDE)]: {
       paddingTop: tokens.spacingVerticalL,
@@ -441,8 +446,8 @@ export default function ApuPage() {
     storedWidth(TREE_WIDTH_KEY, MIN_TREE_WIDTH, MAX_TREE_WIDTH, DEFAULT_TREE_WIDTH),
   );
   const [descriptionBody, setDescriptionBody] = useState<HTMLDivElement | null>(null);
-  // the actions in the description's header row drop their labels when its rows
-  // stack their labels
+  // the actions in a description pane drop their labels when its rows stack
+  // their labels
   const descriptionWide = useWideDescription(descriptionBody);
   const [descriptionWidth, setDescriptionWidth] = useState(() =>
     storedWidth(DESCRIPTION_WIDTH_KEY, MIN_DESCRIPTION_WIDTH, MAX_DESCRIPTION_WIDTH,
@@ -787,15 +792,16 @@ export default function ApuPage() {
           )}
         >
           <div className={styles.paneHeader}>
-            <RecordActions
-              key={data.uuid}
-              data={data}
-              className={styles.paneActions}
-              labelled={descriptionWide}
-            />
             {descriptionFoldable &&
               collapseButton(t("apu.collapseDescription"), () => collapseDescription(true))}
           </div>
+          {/* a key of its own: the description beside it is keyed by the record too */}
+          <RecordActions
+            key={`actions-${data.uuid}`}
+            data={data}
+            className={styles.paneActions}
+            labelled={descriptionWide}
+          />
           {description}
         </div>
       ) : (

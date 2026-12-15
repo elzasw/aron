@@ -9,7 +9,6 @@ import DaoGallery from "../../dao/DaoGallery";
 import { Part, isRef } from "./DescriptionItems";
 import RecordActions from "./RecordActions";
 import {
-  ARCHDESC_ROOT_REF,
   FUND_INSTITUTION_REF,
   FUND_REF,
   WIDE_DESCRIPTION_MIN,
@@ -130,7 +129,7 @@ export default function DescriptionBody({
   data: ApuDetail;
   /** The digital objects not embedded in the viewer, offered as links. */
   galleryDaos: DigitalObjectInfo[];
-  /** Whether the record's actions go under its name - unless its pane's header row has them. */
+  /** Whether the record's actions go under its name - unless its pane or the phone's bar has them. */
   withActions: boolean;
   className: string;
   /** Receives the description's element, the container its width rules follow. */
@@ -139,7 +138,6 @@ export default function DescriptionBody({
   const styles = useStyles();
   const { t } = useTranslation();
   const references = data.parts.flatMap((part) => part.items).filter(isRef);
-  const archdescRoot = references.find((item) => item.code === ARCHDESC_ROOT_REF);
   const holding = [
     ...references.filter((item) => item.code === FUND_REF),
     ...references.filter((item) => item.code === FUND_INSTITUTION_REF),
@@ -153,11 +151,6 @@ export default function DescriptionBody({
         {data.description && <Text size={400}>{data.description}</Text>}
         {scanTeaser}
         {withActions && <RecordActions data={data} />}
-        {archdescRoot && (
-          <Link to={`/apu/${archdescRoot.ref.uuid}`} className={styles.link}>
-            {archdescRoot.label}
-          </Link>
-        )}
       </header>
       {data.parts.map((part, index) => (
         <Part key={`${part.code}-${index}`} part={part} />
