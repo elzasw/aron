@@ -172,6 +172,38 @@ describe("SearchView, general search", () => {
     );
   });
 
+  it("sums up the applied filters above the results, each removable by itself", async () => {
+    const filters = JSON.stringify([
+      { kind: FilterKind.Values, facet: TYPE_FACET, values: ["FUND"] },
+      { kind: FilterKind.Range, facet: DATE_FACET, from: "1650", to: "1700" },
+    ]);
+    renderGeneralSearch(`/apu?f=${encodeURIComponent(filters)}`);
+
+    const applied = await screen.findByRole("list", { name: "Applied filters" });
+    // a value under the label its facet shows it by, not its code
+    await waitFor(() =>
+      expect(within(applied).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+        "Record type: Archival fonds",
+        "Dating: 1650–1700",
+      ]),
+    );
+
+    await userEvent.click(
+      within(applied).getByRole("button", { name: "Remove the filter Record type: Archival fonds" }),
+    );
+
+    await waitFor(() =>
+      expect(searchSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          apuSearchRequest: expect.objectContaining({
+            filters: [{ kind: FilterKind.Range, facet: DATE_FACET, from: "1650", to: "1700" }],
+          }),
+        }),
+      ),
+    );
+    expect(within(applied).getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("turns a page with the hits alone and keeps the facets it has", async () => {
     response = { ...RESPONSE, total: 25 };
     renderGeneralSearch();

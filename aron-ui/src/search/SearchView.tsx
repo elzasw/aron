@@ -45,6 +45,7 @@ import { usePageSidebar } from "../layout/swipe";
 import useMediaQuery from "../layout/useMediaQuery";
 import { SECTIONS } from "../sections";
 import AdvancedSearchDialog from "./AdvancedSearchDialog";
+import AppliedFilters from "./AppliedFilters";
 import FacetPanel from "./FacetPanel";
 import {
   bucketLabel,
@@ -733,6 +734,12 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
         >
           {t(titleKey)}
         </Text>
+        <AppliedFilters
+          filters={filters}
+          defs={facetDefs.data ?? []}
+          resultOf={resultOf}
+          onFilters={onFilters}
+        />
         {search.data && (
           <>
             {apuType === undefined && facets.data && facets.data.typeCounts.length > 0 && (
