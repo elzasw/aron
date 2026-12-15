@@ -94,7 +94,11 @@ Architectural properties that carry most of the accessibility weight:
   portal, so the whole family of criteria around those does not arise.
 - **Responsive layout** — on a small screen (narrower than 861 px **or shorter
   than 601 px** — a phone held sideways; `src/layout/breakpoints.ts` is the
-  single definition) the search page stacks its sidebar above the results and
+  single definition) the search page keeps its search box above the results
+  and has its filters in a sidebar opened from the bar's "Filters" button
+  (`aria-expanded`, its name giving the number of filters applied; the same
+  button closes it, as do Escape and the sidebar's "Show N results" button,
+  and the focus returns to it; the page under the sidebar is `inert`), and
   the header is the logo alone, so that a row of wrapped tabs does not take a
   phone screen's height from the content (WCAG 1.4.10 reflow; verification
   pending, see §4). The sections, the language and the order basket move to a

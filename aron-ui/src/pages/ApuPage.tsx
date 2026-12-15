@@ -1,10 +1,7 @@
 import {
   Button,
-  createPresenceComponent,
   makeStyles,
   mergeClasses,
-  motionTokens,
-  OverlayDrawer,
   Spinner,
   Tab,
   TabList,
@@ -45,6 +42,7 @@ import {
   useAppBarItemStyles,
 } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
+import BarDrawer from "../layout/BarDrawer";
 import {
   MEDIUM,
   SHORT,
@@ -108,11 +106,6 @@ const PANE_HEADER_HEIGHT = "32px";
 /** What a phone shows of a record, one at a time. */
 type MobileView = "description" | "scan";
 
-/** The page dimming under the tree's sidebar, at the sidebar's pace. */
-const ScrimFade = createPresenceComponent({
-  enter: { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: motionTokens.durationGentle },
-  exit: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: motionTokens.durationGentle },
-});
 
 const useStyles = makeStyles({
   // Two panes filling the frame, each scrolling on its own (the old portal's
@@ -187,34 +180,6 @@ const useStyles = makeStyles({
     flexGrow: 0,
     flexShrink: 1,
     minWidth: 0,
-  },
-  // the tree fills the sidebar, scrolling inside it, and the sidebar the
-  // screen above the bar but a narrow margin, a bubble over the page: a phone
-  // has no width to spare beside the tree's names
-  treeDrawer: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    // Fluent's own width variable, which its slide-in motion also reads
-    "--fui-Drawer--size": `calc(100vw - 2 * ${tokens.spacingHorizontalS})`,
-    top: tokens.spacingHorizontalS,
-    bottom: `calc(${APP_BAR_HEIGHT}px + ${tokens.spacingHorizontalS})`,
-    left: tokens.spacingHorizontalS,
-    borderRadius: tokens.borderRadiusXLarge,
-    zIndex: 10,
-  },
-  // the page dimmed under the sidebar, the bar left clear; a tap on it closes
-  // the sidebar
-  treeScrim: {
-    position: "fixed",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: `${APP_BAR_HEIGHT}px`,
-    zIndex: 9,
-    backgroundColor: tokens.colorBackgroundOverlay,
-    // a finger dragging on it would scroll the page underneath
-    touchAction: "none",
   },
   // Fluent lays a tab out as a grid, icon beside label: here one column
   // laid out as the bar's buttons are, so icons and names line up across it:
@@ -690,30 +655,14 @@ export default function ApuPage() {
       }
     >
       {hasTree && mobileBar && (
-        <>
-          <ScrimFade visible={treeDrawerOpen} unmountOnExit>
-            <div
-              aria-hidden="true"
-              className={styles.treeScrim}
-              onClick={() => setTreeDrawerOpen(false)}
-            />
-          </ScrimFade>
-          {/* not modal: the bar below stays in reach, its tree button the
-              sidebar's Close button; the page beside it is dimmed instead */}
-          <OverlayDrawer
-            aria-label={t("apu.tree")}
-            modalType="non-modal"
-            size="full"
-            // Fluent paces a drawer by its size, a full-screen one at half a
-            // second; this one moves at a small drawer's pace
-            surfaceMotion={{ children: (Motion, motion) => <Motion {...motion} size="small" /> }}
-            className={styles.treeDrawer}
-            open={treeDrawerOpen}
-            onOpenChange={(_, drawer) => setTreeDrawerOpen(drawer.open)}
-          >
-            <ApuTree treePath={data.treePath} currentUuid={data.uuid} />
-          </OverlayDrawer>
-        </>
+        // the bar's tree button is the sidebar's Close button too
+        <BarDrawer
+          label={t("apu.tree")}
+          open={treeDrawerOpen}
+          onClose={() => setTreeDrawerOpen(false)}
+        >
+          <ApuTree treePath={data.treePath} currentUuid={data.uuid} />
+        </BarDrawer>
       )}
       {hasTree && !mobileBar && (
         <>

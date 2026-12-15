@@ -1,5 +1,20 @@
-import { Button, Input, makeStyles, Select, Spinner, Text, tokens } from "@fluentui/react-components";
-import { Filter20Regular, FilterDismiss20Regular } from "@fluentui/react-icons";
+import {
+  Button,
+  CounterBadge,
+  Input,
+  makeStyles,
+  mergeClasses,
+  Select,
+  Spinner,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
+import {
+  Dismiss24Regular,
+  Filter20Regular,
+  Filter24Regular,
+  FilterDismiss20Regular,
+} from "@fluentui/react-icons";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiLanguage } from "../i18n/useApiLanguage";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +34,13 @@ import {
   TotalRelation,
   type TypeCount,
 } from "../api/generated";
+import { AppBarItems } from "../layout/AppBar";
+import { useAppBarItemStyles } from "../layout/appBarItem";
+import { useAppChrome } from "../layout/AppChrome";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
+import BarDrawer from "../layout/BarDrawer";
+import { STACKED } from "../layout/breakpoints";
+import useMediaQuery from "../layout/useMediaQuery";
 import { SECTIONS } from "../sections";
 import AdvancedSearchDialog from "./AdvancedSearchDialog";
 import FacetPanel from "./FacetPanel";
@@ -109,6 +130,39 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     color: tokens.colorNeutralForeground3,
   },
+  // a phone's sidebar of filters: they scroll, the closing button stays
+  drawerFilters: {
+    flexGrow: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalL,
+    padding: tokens.spacingHorizontalL,
+    // in a column of a set height the buttons would give up their height to
+    // the facets instead of the column scrolling
+    "> *": {
+      flexShrink: 0,
+    },
+  },
+  drawerFooter: {
+    flexShrink: 0,
+    display: "flex",
+    flexDirection: "column",
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  // the number of filters applied, on the corner of the bar button's icon
+  filterCountAnchor: {
+    position: "relative",
+    display: "inline-flex",
+  },
+  filterCount: {
+    position: "absolute",
+    top: "2px",
+    right: "-10px",
+    boxShadow: `0 0 0 2px ${PRIMARY_DARK}`,
+  },
   // per-type counts of the general search: one chip per record type
   typeChips: {
     display: "flex",
@@ -175,6 +229,23 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const lang = useApiLanguage();
   const [queryInput, setQueryInput] = useState(query);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // A phone has the filters in a sidebar opened from the phone's bar, as a
+  // record has its tree: stacked above the results they would push every
+  // result off the first screen. The search box stays with the results.
+  const barItem = useAppBarItemStyles();
+  const filtersInDrawer = useMediaQuery(STACKED);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  // however the sidebar closes, the focus returns to the button that opened it
+  const closeFilters = () => {
+    setFiltersOpen(false);
+    filtersButtonRef.current?.focus();
+  };
+  // the sidebar holds the reader like a modal dialog, all but the bar out of
+  // reach - a modal dialog would take the bar, and its closing button, too
+  const filtersOverPage = filtersInDrawer && filtersOpen;
+  const pageInertProps = filtersOverPage ? { inert: "" as const } : {};
+  useAppChrome({ top: true, footer: true, inert: filtersOverPage });
   // the box follows the query in the URL (back/forward, shared link); adjusting
   // state during render costs one pass instead of an effect's cascade
   const [lastQuery, setLastQuery] = useState(query);
@@ -347,9 +418,103 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const hasDetailFacets = (facetDefs.data ?? []).some(
     (def) => def.display === FacetDisplay.Detail && SUPPORTED_FACET_TYPES.includes(def.type),
   );
+  // the name says what the badge shows
+  const filtersButtonName =
+    filters.length > 0
+      ? t("search.filtersActive", { count: filters.length })
+      : t("search.filters");
+
+  const filterControls = (
+    <>
+      {/* the one action over all the filters, so it sits above the facets it
+          acts on; shown only while there is something to clear, which also
+          tells the reader that the results are narrowed */}
+      {filters.length > 0 && (
+        <Button appearance="subtle" icon={<FilterDismiss20Regular />} onClick={() => onFilters([])}>
+          {t("search.clearFilters")}
+        </Button>
+      )}
+      {/* a relation constraint is shown once: by the facet panel where that is
+          offered, by chips where it is not (a section search, or a constraint
+          an action elsewhere set before the definitions arrived) */}
+      {!visibleFacets.some((def) => def.code === RELATED_FACET) && (
+        <RelatedChips filters={filters} onFilters={onFilters} />
+      )}
+      {visibleFacets.map((def) => (
+        <FacetPanel
+          key={def.code}
+          def={def}
+          filters={filters}
+          result={resultOf(def.code)}
+          apuType={apuType}
+          query={query}
+          total={search.data ? Number(search.data.total) : undefined}
+          onFilters={onFilters}
+        />
+      ))}
+      {hasDetailFacets && (
+        <Button icon={<Filter20Regular />} onClick={() => setAdvancedOpen(true)}>
+          {t("search.advanced.open")}
+        </Button>
+      )}
+    </>
+  );
+  // what the sidebar's closing button promises, once the search has answered
+  const showResultsLabel =
+    search.data !== undefined && !search.isPlaceholderData
+      ? t("search.showResults", { count: Number(search.data.total) })
+      : t("search.showResultsPending");
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} {...pageInertProps}>
+      {filtersInDrawer && (
+        <>
+          <BarDrawer
+            label={t("search.filters")}
+            open={filtersOpen}
+            onClose={closeFilters}
+          >
+            <div className={styles.drawerFilters}>{filterControls}</div>
+            {/* the sidebar stays while the reader picks one filter after
+                another; this takes them to what the filters left */}
+            <div className={styles.drawerFooter}>
+              <Button appearance="primary" onClick={closeFilters}>
+                {showResultsLabel}
+              </Button>
+            </div>
+          </BarDrawer>
+          <AppBarItems>
+            <Button
+              ref={filtersButtonRef}
+              appearance="transparent"
+              icon={{
+                children: filtersOpen ? (
+                  <Dismiss24Regular />
+                ) : (
+                  <span className={styles.filterCountAnchor}>
+                    <Filter24Regular />
+                    {filters.length > 0 && (
+                      <CounterBadge
+                        count={filters.length}
+                        size="small"
+                        className={styles.filterCount}
+                      />
+                    )}
+                  </span>
+                ),
+                className: barItem.icon,
+              }}
+              className={mergeClasses(barItem.button, barItem.item)}
+              aria-haspopup="dialog"
+              aria-expanded={filtersOpen}
+              aria-label={filtersOpen ? t("search.filtersClose") : filtersButtonName}
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              {filtersOpen ? t("search.filtersCloseShort") : t("search.filters")}
+            </Button>
+          </AppBarItems>
+        </>
+      )}
       <div className={styles.sidebar}>
         <div className={styles.searchRow}>
           <Input
@@ -364,41 +529,7 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             {t("search.button")}
           </Button>
         </div>
-        {/* the one action over the whole sidebar, so it sits above the facets it
-            acts on; shown only while there is something to clear, which also
-            tells the reader that the results are narrowed */}
-        {filters.length > 0 && (
-          <Button
-            appearance="subtle"
-            icon={<FilterDismiss20Regular />}
-            onClick={() => onFilters([])}
-          >
-            {t("search.clearFilters")}
-          </Button>
-        )}
-        {/* a relation constraint is shown once: by the facet panel where that is
-            offered, by chips where it is not (a section search, or a constraint
-            an action elsewhere set before the definitions arrived) */}
-        {!visibleFacets.some((def) => def.code === RELATED_FACET) && (
-          <RelatedChips filters={filters} onFilters={onFilters} />
-        )}
-        {visibleFacets.map((def) => (
-          <FacetPanel
-            key={def.code}
-            def={def}
-            filters={filters}
-            result={resultOf(def.code)}
-            apuType={apuType}
-            query={query}
-            total={search.data ? Number(search.data.total) : undefined}
-            onFilters={onFilters}
-          />
-        ))}
-        {hasDetailFacets && (
-          <Button icon={<Filter20Regular />} onClick={() => setAdvancedOpen(true)}>
-            {t("search.advanced.open")}
-          </Button>
-        )}
+        {!filtersInDrawer && filterControls}
         {advancedOpen && facetDefs.data && (
           <AdvancedSearchDialog
             defs={facetDefs.data}

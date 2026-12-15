@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ApuSearchRequest,
   type ApuSearchResponse,
@@ -19,6 +19,7 @@ import {
 } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
 import { renderWithProviders } from "../test/render";
+import { setViewport } from "../test/viewport";
 import SearchView from "./SearchView";
 import { DATE_FACET, RELATED_FACET, TYPE_FACET } from "./filters";
 
@@ -485,6 +486,45 @@ describe("SearchView, general search", () => {
  * its sidebar for the same reason this does - whether it holds depends on the
  * filters, which only the client holds.
  */
+describe("SearchView on a phone", () => {
+  beforeEach(() => {
+    facets = BUILT_IN_FACETS;
+    response = RESPONSE;
+    setViewport(390, 800);
+  });
+
+  afterEach(() => setViewport(1024, 768));
+
+  it("has the filters in a sidebar opened from the bar, the search box left with the results", async () => {
+    const user = userEvent.setup();
+    renderGeneralSearch();
+
+    const open = await screen.findByRole("button", { name: "Filters" });
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("textbox", { name: "Search" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Record type" })).not.toBeInTheDocument();
+
+    await user.click(open);
+
+    const sidebar = await screen.findByRole("dialog", { name: "Filters" });
+    expect(
+      await within(sidebar).findByRole("heading", { level: 2, name: "Record type" }),
+    ).toBeInTheDocument();
+    // the bar's button closes what it opened
+    expect(screen.getByRole("button", { name: "Close the filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    await user.click(within(sidebar).getByRole("button", { name: /^Show \d+ results?$/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveFocus();
+  });
+});
+
 describe("SearchView, a facet that waits for another", () => {
   const PARENT = "UNIT~TYPE";
   const DEPENDENT = "RECORD~TYPE";
