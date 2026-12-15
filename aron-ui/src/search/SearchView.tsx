@@ -276,9 +276,10 @@ const useStyles = makeStyles({
 });
 
 /**
- * How far the results' pane was scrolled, by history entry: the browser
- * restores only the document's scroll, and side by side the results scroll in
- * a pane of their own.
+ * How far the results were scrolled, by history entry. Side by side they
+ * scroll in a pane of their own, which the browser does not restore; stacked
+ * they scroll with the document, which it restores too early - on the way
+ * back the document is still the record's, with nothing to scroll.
  */
 const resultsScroll = new Map<string, number>();
 
@@ -454,13 +455,30 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLDivElement>(null);
   const hasResults = search.data !== undefined;
+  // stacked, the results scroll with the document
+  const documentScrolls = filtersInDrawer;
   useEffect(() => {
     const keptScroll = resultsScroll.get(location.key);
     const isReturn = navigationType === "POP";
-    if (hasResults && isReturn && keptScroll !== undefined && mainRef.current) {
+    if (!hasResults || !isReturn || keptScroll === undefined) {
+      return;
+    }
+    if (documentScrolls) {
+      window.scrollTo({ top: keptScroll });
+    } else if (mainRef.current) {
       mainRef.current.scrollTop = keptScroll;
     }
-  }, [hasResults, location.key, navigationType]);
+  }, [hasResults, location.key, navigationType, documentScrolls]);
+  // only once the results show, and after the effect above: until then the
+  // document is short and its scroll is not the reader's
+  useEffect(() => {
+    if (!documentScrolls || !hasResults) {
+      return;
+    }
+    const remember = () => resultsScroll.set(location.key, window.scrollY);
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => window.removeEventListener("scroll", remember);
+  }, [documentScrolls, hasResults, location.key]);
 
   const resultOf = (code: string) => facets.data?.facets.find((f) => f.code === code);
   const hasActiveFilter = (code: string) => filters.some((f) => f.facet === code);
