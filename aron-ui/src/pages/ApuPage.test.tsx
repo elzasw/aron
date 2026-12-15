@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes, useNavigate } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apuApi } from "../api/client";
 import { forgetTrees } from "../apu/apuTreeMemory";
@@ -223,6 +223,19 @@ function renderRecord(uuid: string) {
       <Route path="apu/:uuid" element={<ApuPage />} />
     </Routes>,
     { initialEntries: [`/apu/${uuid}`] },
+  );
+}
+
+/** Shows the address's search part, for what a page writes there. */
+function AddressProbe() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="address">{useLocation().search}</output>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Browser back
+      </button>
+    </>
   );
 }
 
@@ -627,6 +640,77 @@ describe("ApuPage on a phone", () => {
     expect(within(teaser).getByRole("img")).toHaveAttribute("src", "/api/v1/daofile/t1");
     fireEvent.click(teaser);
     expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens the scan at the page a link names, and keeps the address at the page shown", async () => {
+    const [dao] = DIGITIZED.digitalObjects;
+    const morePages = [2, 3].map((position) => ({
+      id: `t${position}`,
+      fileType: FileType.Thumbnail,
+      position,
+      url: `/api/v1/daofile/t${position}`,
+    }));
+    detailByUuid.phone = {
+      ...PHONE_UNIT,
+      digitalObjects: [{ ...dao, files: [...dao.files, ...morePages] }],
+    };
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="apu/:uuid"
+          element={
+            <>
+              <ApuPage />
+              <AddressProbe />
+            </>
+          }
+        />
+      </Routes>,
+      { initialEntries: ["/apu/phone?file=t3"] },
+    );
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    // a link that names a page is a link to the scan
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Page")).toHaveValue(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?file=t2"));
+  });
+
+  it("names the scan's page in the address once the phone opens the scan", async () => {
+    detailByUuid.phone = PHONE_UNIT;
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="apu/:uuid"
+          element={
+            <>
+              <ApuPage />
+              <AddressProbe />
+            </>
+          }
+        />
+      </Routes>,
+      { initialEntries: ["/apu/phone"] },
+    );
+    await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+    expect(screen.getByTestId("address").textContent).toBe("");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toMatch(/^\?file=.+/));
+
+    // back in the description the address names no page
+    fireEvent.click(screen.getByRole("tab", { name: "Description" }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe(""));
+
+    // opening the scan is a step in the history: Back returns to the description
+    fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toMatch(/^\?file=.+/));
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(screen.getByTestId("address").textContent).toBe("");
   });
 
   it("leaves the count out for a scan of one page, and the whole of it on a large screen", async () => {

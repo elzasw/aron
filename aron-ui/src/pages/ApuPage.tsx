@@ -26,7 +26,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApuType, ResponseError } from "../api/generated";
 import ApuTree from "../apu/ApuTree";
 import DescriptionBody, { useWideDescription } from "../apu/description/DescriptionBody";
@@ -35,6 +35,7 @@ import { DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
 import RecordActions from "../apu/description/RecordActions";
 import { useApuDetail } from "../apu/useApuDetail";
 import DaoViewer, { VIEWER_INSET_LEFT } from "../dao/DaoViewer";
+import { buildPages, initialPageIndex, pageFileId } from "../dao/pages";
 import { AppBarActions, AppBarItems } from "../layout/AppBar";
 import {
   APP_BAR_HEIGHT,
@@ -473,16 +474,61 @@ export default function ApuPage() {
   // scan. The tree is for finding a record: a sidebar over the view, gone
   // again once a record is picked, which then opens in the same view.
   const stacked = useMediaQuery(STACKED);
-  const [mobileView, setMobileView] = useState<MobileView>("description");
+  // The scan's page travels in the address as the `file` parameter, as on
+  // the viewer's own page: a link to the record can name a page. A turned
+  // page replaces the entry, so Back does not go through the scan's pages; a
+  // phone opening the scan adds one, so Back returns to the description.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const linkedFileId = searchParams.get("file");
+  const scanOpenedHere = (location.state as { scanOpened?: boolean } | null)?.scanOpened === true;
+  // the page the viewer is at, kept while the address does not name it: a
+  // phone's description has no page in its address
+  const [scanFileId, setScanFileId] = useState(linkedFileId);
+  const setFileInAddress = (fileId: string | null, opensScan = false) => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (fileId === null) {
+          next.delete("file");
+        } else {
+          next.set("file", fileId);
+        }
+        return next;
+      },
+      opensScan ? { state: { scanOpened: true } } : { replace: true, state: location.state },
+    );
+  };
+  const showPageInAddress = (fileId: string | undefined) => {
+    if (fileId === undefined) {
+      return;
+    }
+    setScanFileId(fileId);
+    setFileInAddress(fileId);
+  };
+  // a link that names a page is a link to the scan
+  const [mobileView, setMobileView] = useState<MobileView>(
+    linkedFileId === null ? "description" : "scan",
+  );
   const [treeDrawerOpen, setTreeDrawerOpen] = useState(false);
   // where the reader was in the description when they left it for the scan;
   // another record starts at its top
   const [descriptionScroll, setDescriptionScroll] = useState(0);
   const [shownUuid, setShownUuid] = useState(uuid);
+  // Back and Forward move between the description and the scan: the view
+  // follows the address. A record picked in the tree keeps the view it had.
+  const addressNamesPage = linkedFileId !== null;
+  const [addressNamedPage, setAddressNamedPage] = useState(addressNamesPage);
   if (shownUuid !== uuid) {
     setShownUuid(uuid);
+    setScanFileId(linkedFileId);
+    setAddressNamedPage(addressNamesPage);
     setTreeDrawerOpen(false);
     setDescriptionScroll(0);
+  } else if (addressNamedPage !== addressNamesPage) {
+    setAddressNamedPage(addressNamesPage);
+    setMobileView(addressNamesPage ? "scan" : "description");
   }
   const record = detail.data;
   const recordHasTree = record?.apuType === ApuType.ArchDesc;
@@ -521,6 +567,30 @@ export default function ApuPage() {
     }
     setMobileView(view);
     setTreeDrawerOpen(false);
+    // the address names the scan's page while the scan shows, and no page
+    // while the description does
+    if (view === "description") {
+      // the way back to the description is the entry the scan was opened
+      // from; a link straight to the scan has none
+      if (scanOpenedHere) {
+        void navigate(-1);
+      } else {
+        setFileInAddress(null);
+      }
+      return;
+    }
+    if (addressNamesPage) {
+      return;
+    }
+    // no page turned yet: the viewer is at the page it starts with
+    const scanPages = buildPages(record?.digitalObjects.find((dao) => dao.files.length > 0)?.files ?? []);
+    const startingFileId =
+      scanPages.length > 0 ? pageFileId(scanPages[initialPageIndex(scanPages, null)]) : undefined;
+    const openedFileId = scanFileId ?? startingFileId;
+    if (openedFileId !== undefined) {
+      setScanFileId(openedFileId);
+      setFileInAddress(openedFileId, true);
+    }
   };
   // the scan's frame is one screen tall, so the document's scroll is lost on
   // the way there. Back in the description it scrolls to where it was, once
@@ -638,6 +708,8 @@ export default function ApuPage() {
         apuUuid={data.uuid}
         dao={embeddedDao}
         showOwnPageLink
+        initialFileId={linkedFileId}
+        onPageChange={showPageInAddress}
         title={mobileBar ? data.name : undefined}
       />
     </div>

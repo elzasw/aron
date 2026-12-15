@@ -28,6 +28,11 @@ Unreleased
   time, picked in a bar at the bottom, and the tree opens over them. The
   description of a record with a scan shows its first page's thumbnail and
   how many more pages there are; a tap on it opens the scan.
+- New: the record page's address names the page of the scan being shown
+  (``?file=``), so a link to a record can open its scan at a given page, on
+  a phone in the scan's view. A phone's address names the page while the
+  scan's view is open and no page in the description; opening the scan is
+  a step in the history, so Back returns to the description.
 - Changed: on a phone the header is the logo alone. The sections and the
   language are in a menu, a sidebar opened from the right end of a bar at
   the window's bottom,
