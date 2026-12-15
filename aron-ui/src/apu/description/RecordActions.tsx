@@ -30,10 +30,16 @@ import CitationDialog from "../CitationDialog";
 import { citationIsOffered } from "../citations";
 import RecordNeighbours from "../RecordNeighbours";
 import { isRef } from "./DescriptionItems";
-import { ARCHDESC_ROOT_REF } from "./descriptionLayout";
+import { ACTIONS_CONTAINER, ARCHDESC_ROOT_REF, WIDE_DESCRIPTION_MIN } from "./descriptionLayout";
 
 /** Marks a button that gives way in a row too narrow for all the labels. */
 const SHRINKS_ATTRIBUTE = "data-shrinks";
+/**
+ * A row above a description too narrow for a label column (WIDE_DESCRIPTION):
+ * the lesser actions are their icons there. Only where the row is a size
+ * container (ACTIONS_CONTAINER) - under the record's name it is not.
+ */
+const NARROW_ACTIONS = `@container ${ACTIONS_CONTAINER} (width < ${WIDE_DESCRIPTION_MIN}px)`;
 
 const useStyles = makeStyles({
   // one row: where the labels are too long for it - another language, a
@@ -54,6 +60,14 @@ const useStyles = makeStyles({
     [`& > [${SHRINKS_ATTRIBUTE}]`]: {
       flexShrink: 1,
       minWidth: "32px",
+      // the icon alone, as the library draws a button without a label
+      [NARROW_ACTIONS]: {
+        maxWidth: "32px",
+        padding: "5px",
+        "& .fui-Button__icon": {
+          marginRight: 0,
+        },
+      },
     },
     // a refused order's message takes a row of its own under the buttons
     "&:has([role=alert])": {
@@ -65,6 +79,9 @@ const useStyles = makeStyles({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+    [NARROW_ACTIONS]: {
+      display: "none",
+    },
   },
   // the phone's bar of actions: one row, as the header row of a narrow
   // description pane, in line with the page's text
@@ -81,20 +98,18 @@ const useStyles = makeStyles({
   },
 });
 
-/** A record action: labelled, or only its icon with the label in a tooltip. */
-function ActionButton({ label, labelled, ...props }: ButtonProps & { label: string; labelled: boolean }) {
+/**
+ * A lesser record action. Its label is cut short, or gone in a narrow row
+ * (NARROW_ACTIONS), so the whole of it is in a tooltip as well - for the eye:
+ * the button has its own accessible name.
+ */
+function ActionButton({ label, ...props }: ButtonProps & { label: string }) {
   const styles = useStyles();
-  if (labelled) {
-    return (
+  return (
+    <Tooltip content={label} relationship="inaccessible" positioning="below">
       <Button {...props} {...{ [SHRINKS_ATTRIBUTE]: "" }}>
         <span className={styles.shrinkingLabel}>{label}</span>
       </Button>
-    );
-  }
-  // the button keeps its own accessible name, the tooltip is for the eye
-  return (
-    <Tooltip content={label} relationship="inaccessible" positioning="below">
-      <Button {...props} />
     </Tooltip>
   );
 }
@@ -106,13 +121,10 @@ function ActionButton({ label, labelled, ...props }: ButtonProps & { label: stri
 export default function RecordActions({
   data,
   className,
-  labelled = true,
   inBar = false,
 }: {
   data: ApuDetail;
   className?: string;
-  /** Whether the actions show their labels; the order's always does - the record's call to action. */
-  labelled?: boolean;
   /** In the phone's bar of actions (AppBarActions): the order, the others in a menu. */
   inBar?: boolean;
 }) {
@@ -181,7 +193,6 @@ export default function RecordActions({
             icon={<Search20Regular />}
             aria-label={t("apu.findRelatedFor", { name: data.name })}
             label={t("apu.findRelated")}
-            labelled={labelled}
           />
           {/* it opens a dialog, so a button rather than a link */}
           {citationOffered && (
@@ -190,7 +201,6 @@ export default function RecordActions({
               aria-label={t("citation.createFor", { name: data.name })}
               onClick={() => setCitationOpen(true)}
               label={t("citation.create")}
-              labelled={labelled}
             />
           )}
         </>

@@ -13,3 +13,8 @@ export const FUND_INSTITUTION_REF = "FUND~INST~REF";
 export const DESCRIPTION_CONTAINER = "aron-description";
 /** Wide enough for a label column beside values that still read as text. */
 export const WIDE_DESCRIPTION_MIN = 520;
+/**
+ * The row of a record's actions above a description pane, as a size
+ * container: it lies outside the description's own, and is as wide.
+ */
+export const ACTIONS_CONTAINER = "aron-record-actions";

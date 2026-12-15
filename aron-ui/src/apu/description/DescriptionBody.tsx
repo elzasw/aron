@@ -1,18 +1,13 @@
 import { Subtitle2, Text, Title2, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
 import { Archive16Regular, BuildingBank16Regular } from "@fluentui/react-icons";
-import { type ReactNode, useLayoutEffect, useState } from "react";
-import { flushSync } from "react-dom";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { type ApuDetail, type DigitalObjectInfo, type RefItem } from "../../api/generated";
 import DaoGallery from "../../dao/DaoGallery";
 import { Part, isRef } from "./DescriptionItems";
 import RecordActions from "./RecordActions";
-import {
-  FUND_INSTITUTION_REF,
-  FUND_REF,
-  WIDE_DESCRIPTION_MIN,
-} from "./descriptionLayout";
+import { FUND_INSTITUTION_REF, FUND_REF } from "./descriptionLayout";
 
 const useStyles = makeStyles({
   link: {
@@ -85,36 +80,6 @@ function FundHeader({ references }: { references: RefItem[] }) {
   );
 }
 
-/**
- * Whether the description is wide (WIDE_DESCRIPTION), for what lies outside it
- * and so cannot ask the container query. A hidden description has no width and
- * keeps its last answer.
- */
-export function useWideDescription(body: HTMLDivElement | null): boolean {
-  const [wide, setWide] = useState(true);
-  useLayoutEffect(() => {
-    if (body === null) {
-      return;
-    }
-    const measure = () => {
-      const style = getComputedStyle(body);
-      const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-      // the content box, as the container query measures it
-      const width = body.clientWidth - padding;
-      if (width > 0) {
-        setWide(width >= WIDE_DESCRIPTION_MIN);
-      }
-    };
-    measure();
-    // rendered before the browser paints, in the same frame as the container
-    // query switches the description - never a frame of the other layout
-    const observer = new ResizeObserver(() => flushSync(measure));
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [body]);
-  return wide;
-}
-
 /** The record's description: its header and parts. */
 export default function DescriptionBody({
   data,
@@ -122,7 +87,6 @@ export default function DescriptionBody({
   withActions,
   scanTeaser,
   className,
-  bodyRef,
 }: {
   /** The way to the record's scan where it is not beside the description (ScanTeaser). */
   scanTeaser?: ReactNode;
@@ -132,8 +96,6 @@ export default function DescriptionBody({
   /** Whether the record's actions go under its name - unless its pane or the phone's bar has them. */
   withActions: boolean;
   className: string;
-  /** Receives the description's element, the container its width rules follow. */
-  bodyRef?: (element: HTMLDivElement | null) => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -144,7 +106,7 @@ export default function DescriptionBody({
   ];
 
   return (
-    <div ref={bodyRef} className={className}>
+    <div className={className}>
       <header className={styles.header}>
         {holding.length > 0 && <FundHeader references={holding} />}
         <Title2 as="h1">{data.name}</Title2>

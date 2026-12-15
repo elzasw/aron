@@ -436,35 +436,6 @@ describe("ApuPage with digital objects", () => {
     expect(named.compareDocumentPosition(underName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the header row's actions as icons while the description is narrow, named all along", async () => {
-    const observers: ResizeObserverCallback[] = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: ResizeObserverCallback) {
-          observers.push(callback);
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    // the width the description's rows switch at
-    let descriptionWidth = 400;
-    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => descriptionWidth);
-    try {
-      renderRecord("plain");
-      await screen.findByRole("heading", { level: 1, name: "Privilegia" });
-      const related = () => screen.getByRole("link", { name: "Find records related to Privilegia" });
-      await waitFor(() => expect(related()).not.toHaveTextContent("Find related"));
-
-      descriptionWidth = 520;
-      act(() => observers.forEach((notify) => notify([], {} as ResizeObserver)));
-      expect(related()).toHaveTextContent("Find related");
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
   it("shows a structured value it cannot lay out as the raw text", async () => {
     renderRecord("unknown");
     await screen.findByRole("heading", { level: 1, name: "Privilegia" });

@@ -29,9 +29,9 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApuType, ResponseError } from "../api/generated";
 import ApuTree from "../apu/ApuTree";
-import DescriptionBody, { useWideDescription } from "../apu/description/DescriptionBody";
+import DescriptionBody from "../apu/description/DescriptionBody";
 import ScanTeaser from "../apu/description/ScanTeaser";
-import { DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
+import { ACTIONS_CONTAINER, DESCRIPTION_CONTAINER } from "../apu/description/descriptionLayout";
 import RecordActions from "../apu/description/RecordActions";
 import { useApuDetail } from "../apu/useApuDetail";
 import DaoViewer, { VIEWER_INSET_LEFT } from "../dao/DaoViewer";
@@ -270,8 +270,12 @@ const useStyles = makeStyles({
   // the record's actions in a row of their own under it, in line with the
   // text below. Above the scrolling text, so they stand at one place whatever
   // the record's name takes and however far the reader has scrolled. A narrow
-  // description shows them as icons.
+  // description shows them as icons: the row is as wide as the description,
+  // and a size container for its buttons (RecordActions) as the description
+  // is for its rows.
   paneActions: {
+    containerType: "inline-size",
+    containerName: ACTIONS_CONTAINER,
     flexShrink: 0,
     paddingTop: 0,
     paddingLeft: tokens.spacingHorizontalXXXL,
@@ -443,10 +447,6 @@ export default function ApuPage() {
   const [treeWidth, setTreeWidth] = useState(() =>
     storedWidth(TREE_WIDTH_KEY, MIN_TREE_WIDTH, MAX_TREE_WIDTH, DEFAULT_TREE_WIDTH),
   );
-  const [descriptionBody, setDescriptionBody] = useState<HTMLDivElement | null>(null);
-  // the actions in a description pane drop their labels when its rows stack
-  // their labels
-  const descriptionWide = useWideDescription(descriptionBody);
   const [descriptionWidth, setDescriptionWidth] = useState(() =>
     storedWidth(DESCRIPTION_WIDTH_KEY, MIN_DESCRIPTION_WIDTH, MAX_DESCRIPTION_WIDTH,
       DEFAULT_DESCRIPTION_WIDTH),
@@ -688,7 +688,6 @@ export default function ApuPage() {
           )
         }
         className={styles.rootContent}
-        bodyRef={setDescriptionBody}
       />
     </div>
   );
@@ -798,7 +797,6 @@ export default function ApuPage() {
             key={`actions-${data.uuid}`}
             data={data}
             className={styles.paneActions}
-            labelled={descriptionWide}
           />
           {description}
         </div>
