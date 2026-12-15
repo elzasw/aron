@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { DigitalObjectInfo, TextRun } from "../api/generated";
 import { serverContextPath } from "../serverContext";
 import { STACK_MAX_WIDTH, STACKED, media } from "../layout/breakpoints";
+import { NO_SWIPE_ATTRIBUTE } from "../layout/swipe";
 import useMediaQuery from "../layout/useMediaQuery";
 import PageBackdrop from "./PageBackdrop";
 import PageControls from "./PageControls";
@@ -462,9 +463,10 @@ export default function DaoViewer({
       : undefined;
 
   return (
+    // a sideways drag pans the scan: it is not the frame's swipe;
     // the handler only reacts to page-turn keys bubbling from the controls below
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div ref={rootRef} className={styles.root} onKeyDown={onKeyDown}>
+    <div ref={rootRef} className={styles.root} onKeyDown={onKeyDown} {...{ [NO_SWIPE_ATTRIBUTE]: "" }}>
       {title !== undefined && (
         <div ref={titleRef} className={styles.titleLayer}>
           <h1 className={mergeClasses(styles.bubble, styles.title)}>{title}</h1>

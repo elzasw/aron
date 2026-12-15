@@ -1,12 +1,13 @@
 import { makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { systemApi } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import ApiErrorBar from "../errors/ApiErrorBar";
 import AppBar, { AppBarActionsSlotContext, AppBarSlotContext } from "./AppBar";
+import { type PageSidebar, PageSidebarContext, useSwipe } from "./swipe";
 import { APP_ACTIONS_HEIGHT, APP_BAR_HEIGHT } from "./appBarItem";
 import { AppChromeContext, FULL_CHROME, type AppChrome } from "./AppChrome";
 import AppHeader from "./AppHeader";
@@ -183,6 +184,38 @@ export default function AppLayout() {
   // the phone's menu is a sidebar over the page, which it keeps out of reach
   // as a page's own sidebar does; no bar, no menu
   const menuShown = stacked && menuOpen;
+  // A phone's sidebars follow the finger's direction: the menu comes from the
+  // right on a swipe to the left, the page's own sidebar from the left on a
+  // swipe to the right, and each goes back the way it came.
+  const pageSidebar = useRef<PageSidebar | null>(null);
+  const setPageSidebar = useCallback((sidebar: PageSidebar | null) => {
+    pageSidebar.current = sidebar;
+  }, []);
+  // one sidebar at a time: the menu takes the place of the page's own
+  const onMenuOpenChange = useCallback((open: boolean) => {
+    const sidebar = pageSidebar.current;
+    if (open && sidebar?.open === true) {
+      sidebar.setOpen(false);
+    }
+    setMenuOpen(open);
+  }, []);
+  useSwipe(stacked, (direction) => {
+    const sidebar = pageSidebar.current;
+    const sidebarOpen = sidebar?.open === true;
+    if (direction === "left") {
+      if (sidebarOpen) {
+        sidebar.setOpen(false);
+      } else if (!menuOpen) {
+        setMenuOpen(true);
+      }
+      return;
+    }
+    if (menuOpen) {
+      setMenuOpen(false);
+    } else if (sidebar !== null && !sidebarOpen) {
+      sidebar.setOpen(true);
+    }
+  });
   const frameInert = chrome.inert === true || menuShown;
   const inertProps = frameInert ? { inert: "" as const } : {};
   const actionsRowShown = stacked && chrome.actionsRow === true;
@@ -222,6 +255,7 @@ export default function AppLayout() {
   // a page's own items in it and its actions in a bar above it (AppBar).
   return (
     <AppChromeContext.Provider value={setChrome}>
+      <PageSidebarContext.Provider value={setPageSidebar}>
       <AppBarSlotContext.Provider value={barSlot}>
         <AppBarActionsSlotContext.Provider value={actionsSlot}>
           <div className={styles.root}>
@@ -281,12 +315,13 @@ export default function AppLayout() {
                 actionsSlotRef={setActionsSlot}
                 actionsInert={frameInert}
                 menuOpen={menuShown}
-                onMenuOpenChange={setMenuOpen}
+                onMenuOpenChange={onMenuOpenChange}
               />
             )}
           </div>
         </AppBarActionsSlotContext.Provider>
       </AppBarSlotContext.Provider>
+      </PageSidebarContext.Provider>
     </AppChromeContext.Provider>
   );
 }

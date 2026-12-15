@@ -142,8 +142,18 @@ export default function AppMenu({
   const items = config?.menuItems ?? [];
   const { offered, active } = useOfferedLanguages(config?.localizations ?? []);
   const languageChoice = offered.length > 1;
+  const hasNothing = items.length === 0 && !languageChoice;
+  // a swipe asks the frame for the menu without knowing whether there is one;
+  // while the configuration is on its way - after a change of language -
+  // nothing is known yet, and an open menu stays
+  const knownEmpty = config !== undefined && hasNothing;
+  useEffect(() => {
+    if (knownEmpty && open) {
+      onOpenChange(false);
+    }
+  }, [knownEmpty, open, onOpenChange]);
 
-  if (items.length === 0 && !languageChoice) {
+  if (hasNothing) {
     return null;
   }
 

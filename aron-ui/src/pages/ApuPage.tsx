@@ -43,6 +43,7 @@ import {
 } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
 import BarDrawer from "../layout/BarDrawer";
+import { usePageSidebar } from "../layout/swipe";
 import {
   MEDIUM,
   SHORT,
@@ -496,6 +497,8 @@ export default function ApuPage() {
   // out of reach - a modal dialog would take the bar too
   const treeOverPage = mobileBar && recordHasTree && treeDrawerOpen;
   const pageInertProps = treeOverPage ? { inert: "" as const } : {};
+  // a swipe to the right opens the tree, as its button in the bar does
+  usePageSidebar(mobileBar && recordHasTree, treeDrawerOpen, setTreeDrawerOpen);
   // the scan has the whole screen above the bar; the description keeps the
   // frame around it
   // a phone held upright has the record's actions in a bar of their own above

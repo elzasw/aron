@@ -119,7 +119,14 @@ Architectural properties that carry most of the accessibility weight:
   sidebar has the header's colours and is as tall as its content. The page
   under it
   is `inert`; the same button closes it, as do Escape and a tap on the
-  dimmed page, and the focus returns to the button. The basket is left of
+  dimmed page, and the focus returns to the button. A swipe to the left
+  opens the menu too, and a swipe to the right the page's own sidebar (the
+  tree, the filters), each closed by the swipe back (`layout/swipe.ts`) -
+  only a shortcut: every sidebar has its button in the bar (WCAG 2.5.1),
+  and the swipe is left alone where the drag belongs to what is under the
+  finger - the scan, a text field, anything that scrolls sideways. The
+  touch is only observed, so scrolling and the browser's own gestures work
+  as before. The basket is left of
   it once it holds something. A page puts its own items at the bar's left,
   as the record page does its views (`AppBar`), in a group named apart from
   the navigation. The record page's panes each scroll on their

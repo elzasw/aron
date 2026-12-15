@@ -40,6 +40,7 @@ import { useAppChrome } from "../layout/AppChrome";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
 import BarDrawer from "../layout/BarDrawer";
 import { SHORT, STACKED } from "../layout/breakpoints";
+import { usePageSidebar } from "../layout/swipe";
 import useMediaQuery from "../layout/useMediaQuery";
 import { SECTIONS } from "../sections";
 import AdvancedSearchDialog from "./AdvancedSearchDialog";
@@ -282,6 +283,8 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   // reach - a modal dialog would take the bar, and its closing button, too
   const filtersOverPage = filtersInDrawer && filtersOpen;
   const pageInertProps = filtersOverPage ? { inert: "" as const } : {};
+  // a swipe to the right opens the filters, as their button in the bar does
+  usePageSidebar(filtersInDrawer, filtersOpen, setFiltersOpen);
   // A phone held upright has the results' controls - the pages, the order,
   // the page size - in a bar of their own above the phone's bar, in reach
   // wherever the reader is in the list; held sideways two bars would take too

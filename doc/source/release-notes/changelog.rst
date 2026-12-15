@@ -34,7 +34,9 @@ Unreleased
   to the previous and the next record of the same level. The search
   filters open from the bar in a sidebar instead of standing above the
   results, and the pages, the order and the page size of the results are in
-  a bar above it.
+  a bar above it. A swipe to the left opens the menu and a swipe to the
+  right the tree or the filters, each closed by the swipe back; not over a
+  scan, which the finger moves.
 - Changed: the viewer's controls float over the scan, and a record of several
   pages is turned in its page list. The page is shown on its own blurred
   colours instead of a flat grey, zooms deeper and turns with two fingers.

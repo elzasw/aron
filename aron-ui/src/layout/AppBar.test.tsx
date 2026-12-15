@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { setViewport } from "../test/viewport";
 import { AppBarItems } from "./AppBar";
 import { useAppChrome } from "./AppChrome";
 import AppLayout from "./AppLayout";
+import { NO_SWIPE_ATTRIBUTE } from "./swipe";
 
 const FULL_CONFIG: UiConfig = {
   name: "Testovací portál",
@@ -45,6 +46,17 @@ const BASKET_ITEM = {
   },
   institution: { name: "SOkA Testov", code: "226101010" },
 };
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** One finger down at a point and up at another. */
+function swipe(target: Element, from: Point, to: Point) {
+  fireEvent.touchStart(target, { touches: [{ clientX: from.x, clientY: from.y }] });
+  fireEvent.touchEnd(target, { touches: [], changedTouches: [{ clientX: to.x, clientY: to.y }] });
+}
 
 function renderApp(initialPath = "/") {
   return renderWithProviders(
@@ -135,6 +147,32 @@ describe("AppBar", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(screen.getByRole("main")).not.toHaveAttribute("inert");
     expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
+  });
+
+  it("opens the menu on a swipe to the left and closes it on a swipe to the right", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: "Menu" });
+    const page = screen.getByRole("main");
+
+    // down the page: a scroll, not a swipe
+    swipe(page, { x: 200, y: 100 }, { x: 190, y: 400 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    swipe(page, { x: 300, y: 400 }, { x: 100, y: 410 });
+    expect(await screen.findByRole("dialog", { name: "Main menu" })).toBeInTheDocument();
+
+    swipe(document.body, { x: 100, y: 400 }, { x: 300, y: 410 });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("leaves a swipe to what uses the drag itself", async () => {
+    renderApp();
+    await screen.findByRole("button", { name: "Menu" });
+    const own = document.createElement("div");
+    own.setAttribute(NO_SWIPE_ATTRIBUTE, "");
+    screen.getByRole("main").append(own);
+    swipe(own, { x: 300, y: 400 }, { x: 100, y: 400 });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("switches the language from the menu", async () => {
