@@ -14,6 +14,7 @@ import {
   Filter20Regular,
   Filter24Regular,
   FilterDismiss20Regular,
+  Search20Regular,
 } from "@fluentui/react-icons";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiLanguage } from "../i18n/useApiLanguage";
@@ -140,7 +141,7 @@ const useStyles = makeStyles({
     color: "#ffffff",
     borderTopLeftRadius: "0",
     borderBottomLeftRadius: "0",
-    textTransform: "uppercase",
+    flexShrink: 0,
     ":hover": {
       backgroundColor: PRIMARY_MAIN,
       color: "#ffffff",
@@ -669,9 +670,14 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             onChange={(_, data) => setQueryInput(data.value)}
             onKeyDown={(e) => e.key === "Enter" && submitQuery()}
           />
-          <Button className={styles.searchButton} appearance="primary" onClick={submitQuery}>
-            {t("search.button")}
-          </Button>
+          <Button
+            className={styles.searchButton}
+            appearance="primary"
+            icon={<Search20Regular />}
+            aria-label={t("search.button")}
+            title={t("search.button")}
+            onClick={submitQuery}
+          />
         </div>
         {!filtersInDrawer && filterControls}
         {advancedOpen && facetDefs.data && (
