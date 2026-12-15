@@ -121,6 +121,7 @@ const useStyles = makeStyles({
       margin: `${tokens.spacingVerticalXL} 0 ${tokens.spacingVerticalXL} ${SIDE_ROOM}`,
       maxHeight: `calc(100% - 2 * ${tokens.spacingVerticalXL})`,
       overflowY: "auto",
+      position: "relative",
       // in a column of a limited height the facets would give up their height
       // instead of the column scrolling
       "> *": {
@@ -156,6 +157,10 @@ const useStyles = makeStyles({
     [media(SIDE_BY_SIDE)]: {
       alignSelf: "stretch",
       overflowY: "auto",
+      // the pane's absolutely positioned content (the results' labels for
+      // screen readers) is laid out against it and scrolls with it; against
+      // the page it would stay put and make the document itself scroll
+      position: "relative",
       flexBasis: 0,
       padding: `${tokens.spacingVerticalXL} ${SIDE_ROOM} ${tokens.spacingVerticalXL} ${tokens.spacingHorizontalXXL}`,
       "> *": {
