@@ -35,7 +35,7 @@ const useStyles = makeStyles({
     display: "flex",
     backgroundColor: tokens.colorNeutralBackground1,
     border: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow2,
     overflow: "hidden",
   },

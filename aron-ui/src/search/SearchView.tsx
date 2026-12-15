@@ -19,7 +19,7 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiLanguage } from "../i18n/useApiLanguage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { searchApi } from "../api/client";
 import { apuNameQuery } from "../apu/apuName";
 import {
@@ -39,7 +39,7 @@ import { APP_BAR_LABEL_TYPE, useAppBarItemStyles } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
 import BarDrawer from "../layout/BarDrawer";
-import { SHORT, STACKED } from "../layout/breakpoints";
+import { media, SHORT, SIDE_BY_SIDE, STACKED } from "../layout/breakpoints";
 import { usePageSidebar } from "../layout/swipe";
 import useMediaQuery from "../layout/useMediaQuery";
 import { SECTIONS } from "../sections";
@@ -61,12 +61,37 @@ import RelatedChips from "./RelatedChips";
 import ResultList from "./ResultList";
 import ResultsBar from "./ResultsBar";
 
+/** The width the filters and the results share on a wide screen - the old portal's. */
+const CONTENT_MAX_WIDTH = "1200px";
+/**
+ * The room left at either side of the two: the page's padding, or what a
+ * screen wider than the content leaves over, so the content stays in the
+ * middle. Room inside the panes and not around the page - the results' pane
+ * reaches the window's edge, and its scrollbar with it.
+ */
+const SIDE_ROOM = `max(${tokens.spacingHorizontalXXL}, calc((100% - ${CONTENT_MAX_WIDTH}) / 2))`;
+
 const useStyles = makeStyles({
   root: {
     display: "flex",
     gap: tokens.spacingHorizontalXXL,
     padding: `${tokens.spacingVerticalXL} ${tokens.spacingHorizontalXXL}`,
     alignItems: "flex-start",
+    // the old portal's grey (#f5f5f5) under the white panel and cards, down to
+    // the footer however short the page is
+    flexGrow: 1,
+    backgroundColor: tokens.colorNeutralBackground3,
+    // side by side the page fills the frame's leftover exactly (see AppLayout)
+    // and the document does not scroll: the filters and the results each
+    // scroll in their own pane. The page's padding moves into the panes - a
+    // margin around the filters, a padding inside the results, which so scroll
+    // from the page's top edge to its bottom one.
+    [media(SIDE_BY_SIDE)]: {
+      position: "absolute",
+      inset: 0,
+      gap: 0,
+      padding: 0,
+    },
     // narrow viewports stack the sidebar above the results
     "@media (max-width: 860px)": {
       flexDirection: "column",
@@ -75,18 +100,31 @@ const useStyles = makeStyles({
     },
   },
   sidebar: {
-    width: "320px",
+    width: "354px",
+    boxSizing: "border-box",
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalL,
     backgroundColor: tokens.colorNeutralBackground1,
     border: `1px solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow2,
     padding: tokens.spacingHorizontalL,
     "@media (max-width: 860px)": {
       width: "auto",
+    },
+    // as tall as its filters, up to the page's height less the margin around
+    // it; past that it scrolls. The results bring the space between the two.
+    [media(SIDE_BY_SIDE)]: {
+      margin: `${tokens.spacingVerticalXL} 0 ${tokens.spacingVerticalXL} ${SIDE_ROOM}`,
+      maxHeight: `calc(100% - 2 * ${tokens.spacingVerticalXL})`,
+      overflowY: "auto",
+      // in a column of a limited height the facets would give up their height
+      // instead of the column scrolling
+      "> *": {
+        flexShrink: 0,
+      },
     },
   },
   searchRow: {
@@ -114,6 +152,15 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: tokens.spacingVerticalL,
     minWidth: "0",
+    [media(SIDE_BY_SIDE)]: {
+      alignSelf: "stretch",
+      overflowY: "auto",
+      flexBasis: 0,
+      padding: `${tokens.spacingVerticalXL} ${SIDE_ROOM} ${tokens.spacingVerticalXL} ${tokens.spacingHorizontalXXL}`,
+      "> *": {
+        flexShrink: 0,
+      },
+    },
   },
   // focused programmatically after a page turn below the results - no ring for
   // a heading, as for the main region after a route change
@@ -210,16 +257,24 @@ const useStyles = makeStyles({
   chip: {
     padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalM}`,
     borderRadius: tokens.borderRadiusCircular,
-    backgroundColor: tokens.colorNeutralBackground3,
+    // white on the page's grey, as the cards are
+    backgroundColor: tokens.colorNeutralBackground1,
     color: tokens.colorBrandForegroundLink,
     fontSize: tokens.fontSizeBase200,
     textDecorationLine: "none",
     ":hover": {
-      backgroundColor: tokens.colorNeutralBackground3Hover,
+      backgroundColor: tokens.colorNeutralBackground1,
       textDecorationLine: "underline",
     },
   },
 });
+
+/**
+ * How far the results' pane was scrolled, by history entry: the browser
+ * restores only the document's scroll, and side by side the results scroll in
+ * a pane of their own.
+ */
+const resultsScroll = new Map<string, number>();
 
 /**
  * URL `sort` values. Without one the request asks for the contract's AUTO -
@@ -387,6 +442,19 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
     showTop();
     titleRef.current?.focus({ preventScroll: true });
   };
+
+  // back from a record, the results are where the reader left them
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const mainRef = useRef<HTMLDivElement>(null);
+  const hasResults = search.data !== undefined;
+  useEffect(() => {
+    const keptScroll = resultsScroll.get(location.key);
+    const isReturn = navigationType === "POP";
+    if (hasResults && isReturn && keptScroll !== undefined && mainRef.current) {
+      mainRef.current.scrollTop = keptScroll;
+    }
+  }, [hasResults, location.key, navigationType]);
 
   const resultOf = (code: string) => facets.data?.facets.find((f) => f.code === code);
   const hasActiveFilter = (code: string) => filters.some((f) => f.facet === code);
@@ -620,7 +688,11 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
           />
         )}
       </div>
-      <div className={styles.main}>
+      <div
+        ref={mainRef}
+        className={styles.main}
+        onScroll={(event) => resultsScroll.set(location.key, event.currentTarget.scrollTop)}
+      >
         {/* Title3's own type takes no ref; this is what the preset is made of */}
         <Text
           as="h1"
