@@ -2,12 +2,14 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apuApi } from "../api/client";
+import { forgetTrees } from "../apu/apuTreeMemory";
 import {
   ApuType,
   DetailItemKind,
   FileType,
   PartViewType,
   type ApuDetail,
+  type TreeNode,
   type JsonItem,
   type RefItem,
   type TextItem,
@@ -514,6 +516,54 @@ describe("ApuPage on a phone", () => {
     expect(related()).toHaveTextContent("Find related");
     expect(heading.parentElement).toContainElement(related());
     expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
+  });
+
+  it("steps to the neighbouring records from the bar of actions", async () => {
+    const sibling = (uuid: string, name: string, pos: number) => ({
+      uuid,
+      name,
+      depth: 2,
+      pos,
+      childCount: 0,
+    });
+    const unit = (node: TreeNode): ApuDetail => ({
+      ...PHONE_UNIT,
+      uuid: node.uuid,
+      name: node.name,
+      treePath: [PHONE_UNIT.treePath[0], node],
+    });
+    const second = sibling("second", "Listina 2", 2);
+    const third = sibling("third", "Listina 3", 3);
+    detailByUuid.root = ROOT_UNIT;
+    detailByUuid.second = unit(second);
+    detailByUuid.third = unit(third);
+    vi.mocked(apuApi.apuGetTreeNodes).mockClear();
+    vi.mocked(apuApi.apuGetTreeNodes).mockImplementation(({ direction }) =>
+      Promise.resolve(direction === "BEFORE" ? [sibling("first", "Listina 1", 1), second] : []),
+    );
+    try {
+      renderRecord("third");
+      await screen.findByRole("heading", { level: 1, name: "Listina 3" });
+      // the nearest of those before it; the last of its series has none after
+      const previous = await screen.findByRole("link", { name: "Previous record: Listina 2" });
+      expect(previous).toHaveAttribute("href", "/apu/second");
+      expect(screen.getByRole("button", { name: "No next record" })).toBeDisabled();
+      const asked = vi.mocked(apuApi.apuGetTreeNodes).mock.calls.length;
+
+      // the windows held more than the nearest sibling: the next record's
+      // neighbours are among them, and the server is not asked again
+      fireEvent.click(previous);
+      await screen.findByRole("heading", { level: 1, name: "Listina 2" });
+      expect(
+        await screen.findByRole("link", { name: "Previous record: Listina 1" }),
+      ).toHaveAttribute("href", "/apu/first");
+      expect(screen.getByRole("link", { name: "Next record: Listina 3" })).toBeInTheDocument();
+      expect(vi.mocked(apuApi.apuGetTreeNodes)).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.mocked(apuApi.apuGetTreeNodes).mockImplementation(() => Promise.resolve([]));
+      // the siblings went into the trees' memory, which outlives the test
+      forgetTrees();
+    }
   });
 
   it("shows one view at a time, picked from a bar at the bottom", async () => {

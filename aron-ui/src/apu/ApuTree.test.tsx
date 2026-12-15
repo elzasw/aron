@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TreeDirection, type TreeNode } from "../api/generated";
 import { expectNoA11yViolations } from "../test/a11y";
 import ApuTree from "./ApuTree";
-import { forgetTrees } from "./apuTreeMemory";
+import { forgetTrees, rememberSiblings } from "./apuTreeMemory";
 
 vi.mock("../api/client", () => ({
   apuApi: { apuGetTreeNodes: vi.fn() },
@@ -87,6 +87,19 @@ describe("ApuTree", () => {
     await waitFor(() => expect(screen.getAllByRole("treeitem")).toHaveLength(4));
     const rows = screen.getAllByRole("treeitem");
     // tree order: the fund, then the record between the siblings surrounding it
+    [FUND.name, EARLIER.name, CURRENT.name, LATER.description].forEach((label, index) => {
+      expect(within(rows[index]).getByRole("button", { name: label })).toBeInTheDocument();
+    });
+  });
+
+  it("completes a tree the steps to the neighbours have begun", async () => {
+    // the record's previous/next buttons asked for one side only
+    rememberSiblings([FUND, CURRENT], TreeDirection.Before, [EARLIER]);
+    renderTree();
+    // what they brought is there at once, the rest after the tree's own fan-out
+    expect(screen.getByRole("button", { name: EARLIER.name })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("treeitem")).toHaveLength(4));
+    const rows = screen.getAllByRole("treeitem");
     [FUND.name, EARLIER.name, CURRENT.name, LATER.description].forEach((label, index) => {
       expect(within(rows[index]).getByRole("button", { name: label })).toBeInTheDocument();
     });

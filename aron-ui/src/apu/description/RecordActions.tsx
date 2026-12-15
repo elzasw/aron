@@ -27,6 +27,7 @@ import OrderButton from "../../orders/OrderButton";
 import { relatedSearchUrl } from "../../search/filters";
 import CitationDialog from "../CitationDialog";
 import { citationIsOffered } from "../citations";
+import RecordNeighbours from "../RecordNeighbours";
 
 const useStyles = makeStyles({
   actions: {
@@ -45,6 +46,10 @@ const useStyles = makeStyles({
     justifyContent: "flex-end",
     padding: `0 ${tokens.spacingHorizontalM}`,
     minWidth: 0,
+  },
+  // the steps to the neighbouring records, apart at the bar's left
+  barStart: {
+    marginRight: "auto",
   },
 });
 
@@ -93,6 +98,9 @@ export default function RecordActions({
   const citationOffered = citationIsOffered(uiConfig?.citations, data.apuType);
   return (
     <div className={mergeClasses(styles.actions, inBar && styles.bar, className)}>
+      {inBar && (
+        <RecordNeighbours uuid={data.uuid} treePath={data.treePath} className={styles.barStart} />
+      )}
       {inBar ? (
         // a phone's bar has no room for three labels, and no pointer to show a
         // bare icon's tooltip to: the lesser actions wait in a menu under

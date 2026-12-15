@@ -6,7 +6,14 @@ import { useNavigate } from "react-router-dom";
 import { apuApi } from "../api/client";
 import { TreeDirection, type TreeNode } from "../api/generated";
 import { PRIMARY_DARK } from "../layout/palette";
-import { type LoadedNode, recallTree, rememberTree, rememberTreeScroll } from "./apuTreeMemory";
+import {
+  insertNodes,
+  type LoadedNode,
+  recallTree,
+  rememberTree,
+  rememberTreeScroll,
+  seedNodes,
+} from "./apuTreeMemory";
 
 /**
  * Incremental archival-description tree (the old portal's mechanism, typed):
@@ -184,43 +191,6 @@ const useStyles = makeStyles({
   },
 });
 
-/** Insert after the node's whole subtree (skip deeper nodes). */
-function afterSubtree(nodes: LoadedNode[], index: number): number {
-  const depth = nodes[index].depth;
-  let end = index + 1;
-  while (end < nodes.length && nodes[end].depth > depth) {
-    end++;
-  }
-  return end;
-}
-
-function insertNodes(
-  nodes: LoadedNode[],
-  aroundUuid: string,
-  direction: TreeDirection,
-  fetched: TreeNode[],
-): LoadedNode[] {
-  const index = nodes.findIndex((node) => node.uuid === aroundUuid);
-  if (index < 0) {
-    return nodes;
-  }
-  const around = nodes[index];
-  const parentUuid = direction === TreeDirection.Under ? around.uuid : around.parentUuid;
-  const known = new Set(nodes.map((node) => node.uuid));
-  const inserted = fetched
-    .filter((node) => !known.has(node.uuid))
-    .map((node) => ({ ...node, parentUuid }));
-  const position =
-    direction === TreeDirection.Before
-      ? index
-      : direction === TreeDirection.Under
-        ? index + 1
-        : afterSubtree(nodes, index);
-  const next = [...nodes];
-  next.splice(position, 0, ...inserted);
-  return next;
-}
-
 /**
  * Puts a node into the middle of the pane. The pane is scrolled directly
  * instead of through scrollIntoView(), which would scroll the page as well and
@@ -261,6 +231,11 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
   /** Root of the tree the nodes belong to - while another one loads, still the previous. */
   const [loadedRoot, setLoadedRoot] = useState(remembered === undefined ? undefined : rootUuid);
   const [loading, setLoading] = useState(false);
+  /**
+   * The remembered tree was begun by the record's steps to its neighbours and
+   * holds the open record's siblings alone: it is shown, and fanned out around.
+   */
+  const [needsFanOut, setNeedsFanOut] = useState(remembered?.partial ?? false);
   /** APU whose fan-out has landed - the moment the tree can be positioned. */
   const [seeded, setSeeded] = useState<string>();
   const paneRef = useRef<HTMLDivElement>(null);
@@ -287,6 +262,7 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
       setNodes(other.nodes);
       setCollapsed(other.collapsed);
       setLoadedRoot(rootUuid);
+      setNeedsFanOut(other.partial);
     }
   }
 
@@ -297,14 +273,14 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
   // earlier/later siblings of every path node, children of the APU itself -
   // unless the record is in the loaded tree, which then stays as the reader has it
   useEffect(() => {
-    if (isCurrentLoaded) {
+    if (isCurrentLoaded && !needsFanOut) {
       return;
     }
     let cancelled = false;
-    const seed: LoadedNode[] = treePath.map((node, index) => ({
-      ...node,
-      parentUuid: index > 0 ? treePath[index - 1].uuid : undefined,
-    }));
+    const seed = seedNodes(treePath);
+    // a tree begun by the steps to the neighbours holds the path already, and
+    // siblings of the open record that the fan-out need not bring again
+    const base = isCurrentLoaded ? nodes : seed;
     const load = async () => {
       setLoading(true);
       const requests: { uuid: string; direction: TreeDirection }[] = [];
@@ -328,7 +304,7 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
           })),
         );
         if (!cancelled) {
-          let next = seed;
+          let next = base;
           for (const result of results) {
             next = insertNodes(next, result.uuid, result.direction, result.fetched);
           }
@@ -337,13 +313,14 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
       } catch {
         // the tree is a navigation aid - a failed fan-out keeps the plain path
         if (!cancelled) {
-          setNodes(seed);
+          setNodes(base);
         }
       } finally {
         if (!cancelled) {
           // a newly seeded tree starts unfolded
           setCollapsed(new Set());
           setLoadedRoot(rootUuid);
+          setNeedsFanOut(false);
           setLoading(false);
           setSeeded(currentUuid);
         }
@@ -360,9 +337,9 @@ export default function ApuTree({ treePath, currentUuid, headerActions }: ApuTre
 
   useEffect(() => {
     if (loadedRoot !== undefined) {
-      rememberTree(loadedRoot, nodes, collapsed);
+      rememberTree(loadedRoot, nodes, collapsed, needsFanOut);
     }
-  }, [loadedRoot, nodes, collapsed]);
+  }, [loadedRoot, nodes, collapsed, needsFanOut]);
 
   // A record opened by its own URL lands the reader anywhere inside the fund, so
   // the tree brings the open record into view itself - once per seeded record,

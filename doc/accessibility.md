@@ -260,7 +260,10 @@ show a bare icon's tooltip to, and no room for three labels: "Order" stays
 out with its label, the others wait under their whole labels in a menu
 ("More actions for …"), the related search a link there too. Focus returns
 to the menu's button when the citation dialog closes. A refused order is
-reported on the bar's top edge. On a short
+reported on the bar's top edge. At the bar's left two links step to the
+record before and after this one among its siblings in the tree, each named
+with the record it leads to ("Previous record: …"); where there is none the
+step is a disabled button that says so. On a short
 screen they stay in the description, and the scan view has no such bar.
 On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
 is dragged: the page shows one view at a time - the description, or the scan
