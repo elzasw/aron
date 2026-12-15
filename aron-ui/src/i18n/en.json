@@ -102,6 +102,13 @@
     "total_other": "{{count}} records found",
     "totalMore_one": "More than {{count}} record found",
     "totalMore_other": "More than {{count}} records found",
+    "totalLabel_one": "Found",
+    "totalLabel_other": "Found",
+    "totalLabelMore": "Found",
+    "totalCount_one": "{{count}} record",
+    "totalCount_other": "{{count}} records",
+    "totalCountMore_one": "more than {{count}} record",
+    "totalCountMore_other": "more than {{count}} records",
     "thumbnailLink": "Preview: {{name}}"
   },
   "facets": {

@@ -35,7 +35,7 @@ import {
   type TypeCount,
 } from "../api/generated";
 import { AppBarActions, AppBarItems } from "../layout/AppBar";
-import { useAppBarItemStyles } from "../layout/appBarItem";
+import { APP_BAR_LABEL_TYPE, useAppBarItemStyles } from "../layout/appBarItem";
 import { useAppChrome } from "../layout/AppChrome";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "../layout/AppHeader";
 import BarDrawer from "../layout/BarDrawer";
@@ -150,8 +150,44 @@ const useStyles = makeStyles({
     flexShrink: 0,
     display: "flex",
     flexDirection: "column",
+    rowGap: tokens.spacingVerticalXS,
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
     borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  // the search's outcome in the phone's bar, in the room between the filters'
+  // button and the bar's end: two lines at most, in the bar's small type
+  barStatus: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    alignSelf: "center",
+    padding: `0 ${tokens.spacingHorizontalS}`,
+    ...APP_BAR_LABEL_TYPE,
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  barStatusLine: {
+    display: "block",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  // the bar's item keeps its width whatever stands beside it
+  barButton: {
+    flexShrink: 0,
+  },
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clip: "rect(0 0 0 0)",
+    whiteSpace: "nowrap",
+    border: 0,
   },
   // the number of filters applied, on the corner of the bar button's icon
   filterCountAnchor: {
@@ -387,15 +423,16 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   }, [facetDefs.data, facets.data, filterParam]);
 
   // what the live region below reports: the failure, the wait, or the outcome
+  const totalShown = !search.isError && !search.isPending && search.data !== undefined;
+  const total = Number(search.data?.total ?? 0);
+  // a capped result names the least there is
+  const totalIsFloor = search.data?.totalRelation === TotalRelation.Gte;
   const statusText = search.isError
     ? t("search.error")
     : search.isPending
       ? t("search.loading")
       : search.data
-        ? t(
-            search.data.totalRelation === TotalRelation.Gte ? "search.totalMore" : "search.total",
-            { count: search.data.total },
-          )
+        ? t(totalIsFloor ? "search.totalMore" : "search.total", { count: search.data.total })
         : "";
   // switching section keeps what the reader has narrowed to - the query and every
   // filter, the relation constraint included (it is not bound to one section)
@@ -436,16 +473,18 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
       ? t("search.filtersActive", { count: filters.length })
       : t("search.filters");
 
+  // the one action over all the filters; shown only while there is something
+  // to clear, which also tells the reader that the results are narrowed
+  const clearFiltersButton = filters.length > 0 && (
+    <Button appearance="subtle" icon={<FilterDismiss20Regular />} onClick={() => onFilters([])}>
+      {t("search.clearFilters")}
+    </Button>
+  );
   const filterControls = (
     <>
-      {/* the one action over all the filters, so it sits above the facets it
-          acts on; shown only while there is something to clear, which also
-          tells the reader that the results are narrowed */}
-      {filters.length > 0 && (
-        <Button appearance="subtle" icon={<FilterDismiss20Regular />} onClick={() => onFilters([])}>
-          {t("search.clearFilters")}
-        </Button>
-      )}
+      {/* above the facets it acts on; a phone's sidebar has it at the bottom
+          instead, where it stays in sight and under the thumb */}
+      {!filtersInDrawer && clearFiltersButton}
       {/* a relation constraint is shown once: by the facet panel where that is
           offered, by chips where it is not (a section search, or a constraint
           an action elsewhere set before the definitions arrived) */}
@@ -490,6 +529,7 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             {/* the sidebar stays while the reader picks one filter after
                 another; this takes them to what the filters left */}
             <div className={styles.drawerFooter}>
+              {clearFiltersButton}
               <Button appearance="primary" onClick={closeFilters}>
                 {showResultsLabel}
               </Button>
@@ -516,7 +556,7 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
                 ),
                 className: barItem.icon,
               }}
-              className={mergeClasses(barItem.button, barItem.item)}
+              className={mergeClasses(barItem.button, barItem.item, styles.barButton)}
               aria-haspopup="dialog"
               aria-expanded={filtersOpen}
               aria-label={filtersOpen ? t("search.filtersClose") : filtersButtonName}
@@ -524,6 +564,27 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             >
               {filtersOpen ? t("search.filtersCloseShort") : t("search.filters")}
             </Button>
+            {/* what the filters have left, beside the button that sets them;
+                for the eye only - the live region with the results announces it */}
+            <span aria-hidden="true" className={styles.barStatus}>
+              {totalShown ? (
+                // always two lines, so the bar does not rearrange with the number
+                <>
+                  <span className={styles.barStatusLine}>
+                    {totalIsFloor
+                      ? t("search.totalLabelMore")
+                      : t("search.totalLabel", { count: total })}
+                  </span>
+                  <span className={styles.barStatusLine}>
+                    {t(totalIsFloor ? "search.totalCountMore" : "search.totalCount", {
+                      count: total,
+                    })}
+                  </span>
+                </>
+              ) : (
+                statusText
+              )}
+            </span>
           </AppBarItems>
         </>
       )}
@@ -646,7 +707,10 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             navigation, so the outcome (count, loading, failure) has to be
             announced rather than only redrawn - WCAG 4.1.3. */}
         <div role="status" aria-live="polite" className={styles.status}>
-          <Text size={200}>{statusText}</Text>
+          {/* a phone shows it in its bar; here it is still what is announced */}
+          <Text size={200} className={filtersInDrawer ? styles.srOnly : undefined}>
+            {statusText}
+          </Text>
           {search.data?.queryMode === QueryMode.Relaxed && (
             <div>
               <Text size={200}>{t("search.relaxed")}</Text>

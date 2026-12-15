@@ -108,6 +108,16 @@
     "totalMore_one": "Nalezeno více než {{count}} záznam",
     "totalMore_few": "Nalezeno více než {{count}} záznamy",
     "totalMore_other": "Nalezeno více než {{count}} záznamů",
+    "totalLabel_one": "Nalezen",
+    "totalLabel_few": "Nalezeny",
+    "totalLabel_other": "Nalezeno",
+    "totalLabelMore": "Nalezeno",
+    "totalCount_one": "{{count}} záznam",
+    "totalCount_few": "{{count}} záznamy",
+    "totalCount_other": "{{count}} záznamů",
+    "totalCountMore_one": "více než {{count}} záznam",
+    "totalCountMore_few": "více než {{count}} záznamy",
+    "totalCountMore_other": "více než {{count}} záznamů",
     "thumbnailLink": "Náhled: {{name}}"
   },
   "facets": {
