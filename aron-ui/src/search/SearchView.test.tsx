@@ -175,7 +175,8 @@ describe("SearchView, general search", () => {
   it("sums up the applied filters above the results, each removable by itself", async () => {
     const filters = JSON.stringify([
       { kind: FilterKind.Values, facet: TYPE_FACET, values: ["FUND"] },
-      { kind: FilterKind.Range, facet: DATE_FACET, from: "1650", to: "1700" },
+      // within the dating the answer reports: the facet narrows a range that is not
+      { kind: FilterKind.Range, facet: DATE_FACET, from: "1820", to: "1850" },
     ]);
     renderGeneralSearch(`/apu?f=${encodeURIComponent(filters)}`);
 
@@ -184,7 +185,7 @@ describe("SearchView, general search", () => {
     await waitFor(() =>
       expect(within(applied).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
         "Record type: Archival fonds",
-        "Dating: 1650–1700",
+        "Dating: 1820–1850",
       ]),
     );
 
@@ -196,7 +197,7 @@ describe("SearchView, general search", () => {
       expect(searchSearch).toHaveBeenLastCalledWith(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({
-            filters: [{ kind: FilterKind.Range, facet: DATE_FACET, from: "1650", to: "1700" }],
+            filters: [{ kind: FilterKind.Range, facet: DATE_FACET, from: "1820", to: "1850" }],
           }),
         }),
       ),
