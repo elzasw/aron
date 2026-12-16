@@ -527,6 +527,10 @@ export default function ApuPage() {
     setShownUuid(uuid);
     setScanFileId(linkedFileId);
     setAddressNamedPage(addressNamesPage);
+    // Back to another record's scan: an address that names a page is the scan
+    if (addressNamesPage) {
+      setMobileView("scan");
+    }
     setTreeDrawerOpen(false);
     setDescriptionScroll(0);
   } else if (addressNamedPage !== addressNamesPage) {
@@ -706,7 +710,10 @@ export default function ApuPage() {
       )}
     >
       {/* the title too while out of sight: it sets the room above the page */}
+      {/* keyed: the page stays between records, and the next record's scan
+          must not begin at the page, or the failure, of the one before */}
       <DaoViewer
+        key={embeddedDao.uuid}
         apuUuid={data.uuid}
         dao={embeddedDao}
         showOwnPageLink

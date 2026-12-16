@@ -32,9 +32,10 @@ const SWIPE_TIME_MS = 600;
 const SWIPE_STRAIGHTNESS = 2;
 
 /** Controls and regions that use a sideways drag themselves. */
+const MODAL_DIALOG = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
 const OWN_DRAG =
   `[${NO_SWIPE_ATTRIBUTE}], input, textarea, select, [role="slider"], [contenteditable="true"], ` +
-  '[role="dialog"][aria-modal="true"]';
+  MODAL_DIALOG;
 
 /** Whether a sideways drag from here belongs to what is under the finger. */
 function hasOwnDrag(target: EventTarget | null): boolean {
@@ -75,8 +76,11 @@ export function useSwipe(enabled: boolean, onSwipe: (direction: "left" | "right"
     let start: { x: number; y: number; time: number } | null = null;
     const onTouchStart = (event: TouchEvent) => {
       const oneFinger = event.touches.length === 1;
+      // a modal dialog holds the reader: its backdrop lies outside the dialog's
+      // own element, and a swipe there must not open a sidebar behind it
+      const modalIsOpen = document.querySelector(MODAL_DIALOG) !== null;
       start =
-        oneFinger && !hasOwnDrag(event.target)
+        oneFinger && !modalIsOpen && !hasOwnDrag(event.target)
           ? { x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp }
           : null;
     };

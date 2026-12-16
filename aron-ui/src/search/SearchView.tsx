@@ -432,8 +432,9 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   const onFilters = (next: SearchFilter[]) =>
     update({ f: serializeFilters(next), p: null });
   const submitQuery = () => update({ q: queryInput.trim() || null, p: null });
-  const onPage = (p: number) => update({ p: p > 1 ? String(p) : null });
-  const onSize = (s: number) => update({ s: s !== 10 ? String(s) : null, p: null });
+  const onPage = (nextPage: number) => update({ p: nextPage > 1 ? String(nextPage) : null });
+  const onSize = (nextSize: number) =>
+    update({ s: nextSize !== 10 ? String(nextSize) : null, p: null });
   // relevance is only offered with a query, where it is the automatic order:
   // leaving the URL without one lets a later query-less view fall back to the
   // section's default
@@ -771,12 +772,12 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
                   total={search.data.total}
                   // the list is replaced under a reader who may be anywhere in
                   // it; the focus stays on the bar, which has not moved
-                  onPage={(p) => {
-                    onPage(p);
+                  onPage={(nextPage) => {
+                    onPage(nextPage);
                     showTop();
                   }}
-                  onSize={(s) => {
-                    onSize(s);
+                  onSize={(nextSize) => {
+                    onSize(nextSize);
                     showTop();
                   }}
                   sort={shownSort}
@@ -838,12 +839,12 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
             page={page}
             size={size}
             total={search.data.total}
-            onPage={(p) => {
-              onPage(p);
+            onPage={(nextPage) => {
+              onPage(nextPage);
               toTop();
             }}
-            onSize={(s) => {
-              onSize(s);
+            onSize={(nextSize) => {
+              onSize(nextSize);
               toTop();
             }}
           />

@@ -88,10 +88,13 @@ export default function ResultList({ items }: { items: ApuSearchItem[] }) {
     // a link in the card goes its own way, and so does a reader marking its text
     const isOnOwnControl = (event.target as HTMLElement).closest("a, button") !== null;
     const isSelectingText = (window.getSelection()?.toString() ?? "") !== "";
-    if (isOnOwnControl || isSelectingText) {
+    // a click with a modifier asks for another tab or window, which only a
+    // link can give: the card leaves it alone instead of taking this tab
+    const hasModifier = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (isOnOwnControl || isSelectingText || hasModifier) {
       return;
     }
-    navigate(`/apu/${uuid}`);
+    void navigate(`/apu/${uuid}`);
   };
 
   if (items.length === 0) {

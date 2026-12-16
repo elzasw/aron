@@ -153,7 +153,10 @@ export default function AppMenu({
     }
   }, [knownEmpty, open, onOpenChange]);
 
-  if (hasNothing) {
+  // before the configuration is known there is nothing to show - but a menu
+  // that is open is not taken from under the reader while it loads
+  const isUnknownAndClosed = config === undefined && !open;
+  if (knownEmpty || isUnknownAndClosed) {
     return null;
   }
 
