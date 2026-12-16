@@ -12,8 +12,7 @@ import { FUND_INSTITUTION_REF, FUND_REF } from "./descriptionLayout";
 const useStyles = makeStyles({
   link: {
     color: tokens.colorBrandForegroundLink,
-    textDecorationLine: "none",
-    ":hover": { textDecorationLine: "underline" },
+    textDecorationLine: "underline",
   },
   header: {
     display: "flex",

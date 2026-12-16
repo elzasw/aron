@@ -42,8 +42,7 @@ const VALUE_FONT = `Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia
 const useStyles = makeStyles({
   link: {
     color: tokens.colorBrandForegroundLink,
-    textDecorationLine: "none",
-    ":hover": { textDecorationLine: "underline" },
+    textDecorationLine: "underline",
   },
   part: {
     display: "flex",

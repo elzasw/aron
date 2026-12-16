@@ -79,9 +79,6 @@ const useStyles = makeStyles({
   headingLink: {
     color: "#ffffff",
     textDecorationLine: "none",
-    ":hover": {
-      textDecorationLine: "underline",
-    },
   },
   row: {
     display: "flex",
