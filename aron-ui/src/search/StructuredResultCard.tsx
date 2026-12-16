@@ -1,12 +1,15 @@
-import { makeStyles, tokens } from "@fluentui/react-components";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { ResultField, ResultValue, StructuredResult } from "../api/generated";
+import { STACK_MAX_WIDTH } from "../layout/breakpoints";
 import { PRIMARY_MAIN } from "../layout/palette";
 import type { ResultLayoutLookup } from "./useResultLayout";
 
 type Styles = ReturnType<typeof useStyles>;
+
+const NARROW = `@media (max-width: ${STACK_MAX_WIDTH}px)`;
 
 const useStyles = makeStyles({
   // the tile the record icon sits on: the primary color one shade lighter than
@@ -58,17 +61,36 @@ const useStyles = makeStyles({
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalXXS,
+    rowGap: tokens.spacingVerticalXXS,
+    // on a phone a row's fields stand one under another, as the rows themselves
+    // do: beside each other they wrap wherever the narrow card cuts them
+    [NARROW]: {
+      flexDirection: "column",
+      flexWrap: "nowrap",
+      alignItems: "flex-start",
+    },
     fontSize: tokens.fontSizeBase300,
     color: tokens.colorNeutralForeground2,
   },
+  // one line a field: the icon stays with the start of its text, and a text
+  // longer than the card is cut short (the whole of it is the field's title)
   field: {
-    display: "inline-flex",
+    display: "flex",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalXXS,
+    maxWidth: "100%",
+    minWidth: 0,
   },
   fieldIcon: {
+    flexShrink: 0,
     height: "1.2em",
     width: "auto",
+  },
+  fieldText: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
   // deployment text that belongs to the values, e.g. "Inv. č.: "
   prefix: {
@@ -77,6 +99,12 @@ const useStyles = makeStyles({
   separator: {
     whiteSpace: "pre",
     color: tokens.colorNeutralForeground4,
+  },
+  // between a row's fields; nothing to separate once they are stacked
+  fieldSeparator: {
+    [NARROW]: {
+      display: "none",
+    },
   },
   valueLink: {
     color: "currentcolor",
@@ -177,7 +205,10 @@ export default function StructuredResultCard({
                 {fields.map((field, fieldIndex) => (
                   <Fragment key={`${field.code}-${fieldIndex}`}>
                     {fieldIndex > 0 && (
-                      <span className={styles.separator} aria-hidden="true">
+                      <span
+                        className={mergeClasses(styles.separator, styles.fieldSeparator)}
+                        aria-hidden="true"
+                      >
                         {layout.fieldSeparator}
                       </span>
                     )}
@@ -236,23 +267,28 @@ function Field({
       }}
     >
       {style?.iconUrl && <img src={style.iconUrl} alt="" className={styles.fieldIcon} />}
-      {style?.prefix ? (
-        <span className={styles.prefix}>{style.prefix}</span>
-      ) : (
-        // a field code means nothing on its own, so a reader who cannot see the
-        // layout gets the field's configured name instead
-        style?.label && <span className={styles.srOnly}>{style.label}: </span>
-      )}
-      {field.values.map((value, index) => (
-        <Fragment key={index}>
-          {index > 0 && (
-            <span className={styles.separator} aria-hidden="true">
-              {separator}
-            </span>
-          )}
-          <Value value={value} styles={styles} />
-        </Fragment>
-      ))}
+      <span
+        className={styles.fieldText}
+        title={`${style?.prefix ?? ""}${field.values.map((value) => value.text).join(separator)}`}
+      >
+        {style?.prefix ? (
+          <span className={styles.prefix}>{style.prefix}</span>
+        ) : (
+          // a field code means nothing on its own, so a reader who cannot see the
+          // layout gets the field's configured name instead
+          style?.label && <span className={styles.srOnly}>{style.label}: </span>
+        )}
+        {field.values.map((value, index) => (
+          <Fragment key={index}>
+            {index > 0 && (
+              <span className={styles.separator} aria-hidden="true">
+                {separator}
+              </span>
+            )}
+            <Value value={value} styles={styles} />
+          </Fragment>
+        ))}
+      </span>
     </span>
   );
 }
