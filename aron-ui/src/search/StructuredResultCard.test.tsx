@@ -102,7 +102,7 @@ describe("StructuredResultCard", () => {
 
     expect(
       screen.getByRole("link", { name: "Preview: Kronika obce Testov" }),
-    ).toHaveAttribute("href", "/apu/apu-uuid");
+    ).toHaveAttribute("href", "/apu/apu-uuid/scan");
     // decorative images carry no accessible name
     expect(screen.getByRole("link", { name: /Preview/ }).querySelector("img")).toHaveAttribute(
       "alt",

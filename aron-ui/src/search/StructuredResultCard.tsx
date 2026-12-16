@@ -270,7 +270,8 @@ export default function StructuredResultCard({
       {structured.thumbnailUrl && (
         <div className={styles.thumbnail}>
           {/* the link carries the name, so the image adds no duplicate text; the
-              target is the source system's own when it gave one, else the record */}
+              target is the source system's own when it gave one, else the
+              record opened at its scan (the record alone where it has none) */}
           {structured.thumbnailLinkUrl ? (
             <a
               href={structured.thumbnailLinkUrl}
@@ -280,7 +281,7 @@ export default function StructuredResultCard({
             </a>
           ) : (
             <Link
-              to={`/apu/${uuid}`}
+              to={`/apu/${uuid}/scan`}
               aria-label={t("search.thumbnailLink", { name: headingText || name })}
             >
               <img src={structured.thumbnailUrl} alt="" className={styles.thumbnailImage} />

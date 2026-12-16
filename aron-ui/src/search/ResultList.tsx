@@ -1,6 +1,7 @@
 import { makeStyles, Text, tokens, useId } from "@fluentui/react-components";
+import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApuSearchItem } from "../api/generated";
 import StructuredResultCard from "./StructuredResultCard";
 import { useResultLayout } from "./useResultLayout";
@@ -38,6 +39,11 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusXLarge,
     boxShadow: tokens.shadow2,
     overflow: "hidden",
+    // the whole of it opens the record
+    cursor: "pointer",
+    ":hover": {
+      boxShadow: tokens.shadow8,
+    },
   },
   body: {
     display: "flex",
@@ -77,6 +83,16 @@ export default function ResultList({ items }: { items: ApuSearchItem[] }) {
   const { t } = useTranslation();
   const layout = useResultLayout();
   const headingId = useId("search-results-");
+  const navigate = useNavigate();
+  const openRecord = (event: MouseEvent<HTMLLIElement>, uuid: string) => {
+    // a link in the card goes its own way, and so does a reader marking its text
+    const isOnOwnControl = (event.target as HTMLElement).closest("a, button") !== null;
+    const isSelectingText = (window.getSelection()?.toString() ?? "") !== "";
+    if (isOnOwnControl || isSelectingText) {
+      return;
+    }
+    navigate(`/apu/${uuid}`);
+  };
 
   if (items.length === 0) {
     return (
@@ -92,7 +108,11 @@ export default function ResultList({ items }: { items: ApuSearchItem[] }) {
       </h2>
       <ul className={styles.list} aria-labelledby={headingId}>
         {items.map((item) => (
-          <li key={item.uuid} className={styles.card}>
+          // the whole card opens the record for whoever points at it; the
+          // heading's link is the same way in for the keyboard and for
+          // assistive technology, so the card is no control of its own
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+          <li key={item.uuid} className={styles.card} onClick={(event) => openRecord(event, item.uuid)}>
             {item.structured ? (
               <StructuredResultCard
                 uuid={item.uuid}
