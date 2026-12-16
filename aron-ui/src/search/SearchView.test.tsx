@@ -323,9 +323,7 @@ describe("SearchView, general search", () => {
   });
 
   it("returns to the head of the results after a page turn below them", async () => {
-    // jsdom lays nothing out and has no scrollIntoView at all
-    const scrollIntoView = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     try {
       response = { ...RESPONSE, total: 25 };
       renderGeneralSearch();
@@ -346,7 +344,7 @@ describe("SearchView, general search", () => {
       expect(scrollIntoView.mock.contexts[0]).toBe(title);
       expect(title).toHaveFocus();
     } finally {
-      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      scrollIntoView.mockRestore();
     }
   });
 

@@ -95,6 +95,11 @@ if (globalThis.ResizeObserver === undefined) {
 // copes with null - answer it quietly.
 HTMLCanvasElement.prototype.getContext = () => null;
 
+// jsdom lays nothing out and has no scrollIntoView at all, so a handler calling
+// it throws outside any test's assertions and fails the whole run. A test about
+// scrolling spies on this.
+HTMLElement.prototype.scrollIntoView = () => {};
+
 // i18next is a module-level singleton, so a test that switches language leaves
 // the next one in it. Every test starts in the source language; a test about
 // switching says so by switching itself.
