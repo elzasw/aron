@@ -1,7 +1,7 @@
 import { makeStyles, Text, tokens, useId } from "@fluentui/react-components";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ApuSearchItem } from "../api/generated";
 import StructuredResultCard from "./StructuredResultCard";
 import { useResultLayout } from "./useResultLayout";
@@ -83,18 +83,41 @@ export default function ResultList({ items }: { items: ApuSearchItem[] }) {
   const { t } = useTranslation();
   const layout = useResultLayout();
   const headingId = useId("search-results-");
-  const navigate = useNavigate();
-  const openRecord = (event: MouseEvent<HTMLLIElement>, uuid: string) => {
-    // a link in the card goes its own way, and so does a reader marking its text
+  // A click anywhere in the card is passed on to the heading's link, with its
+  // button and its modifier keys: what opens the record is the link itself, so
+  // another tab opens as the browser opens one from a link - in the
+  // background - and a plain click goes through the router.
+  const passToHeadingLink = (event: MouseEvent<HTMLLIElement>) => {
+    // a link in the card goes its own way (the passed-on click arrives here
+    // as one, too), and so does a reader marking its text
     const isOnOwnControl = (event.target as HTMLElement).closest("a, button") !== null;
     const isSelectingText = (window.getSelection()?.toString() ?? "") !== "";
-    // a click with a modifier asks for another tab or window, which only a
-    // link can give: the card leaves it alone instead of taking this tab
-    const hasModifier = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (isOnOwnControl || isSelectingText || hasModifier) {
+    const isMainOrMiddleButton = event.button === 0 || event.button === 1;
+    if (isOnOwnControl || isSelectingText || !isMainOrMiddleButton) {
       return;
     }
-    void navigate(`/apu/${uuid}`);
+    // a browser does not follow a link for a middle click it was only passed;
+    // the click with Ctrl (Cmd on a Mac) asks the same of it, and that it does
+    const isMiddleButton = event.button === 1;
+    const headingLink = event.currentTarget.querySelector("h3 a");
+    headingLink?.dispatchEvent(
+      new window.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        ctrlKey: event.ctrlKey || isMiddleButton,
+        metaKey: event.metaKey || isMiddleButton,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+      }),
+    );
+  };
+  // the middle button would begin the browser's own scrolling under the pointer
+  const keepMiddleButton = (event: MouseEvent<HTMLLIElement>) => {
+    const isOnOwnControl = (event.target as HTMLElement).closest("a, button") !== null;
+    if (event.button === 1 && !isOnOwnControl) {
+      event.preventDefault();
+    }
   };
 
   if (items.length === 0) {
@@ -115,7 +138,13 @@ export default function ResultList({ items }: { items: ApuSearchItem[] }) {
           // heading's link is the same way in for the keyboard and for
           // assistive technology, so the card is no control of its own
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-          <li key={item.uuid} className={styles.card} onClick={(event) => openRecord(event, item.uuid)}>
+          <li
+            key={item.uuid}
+            className={styles.card}
+            onClick={passToHeadingLink}
+            onAuxClick={passToHeadingLink}
+            onMouseDown={keepMiddleButton}
+          >
             {item.structured ? (
               <StructuredResultCard
                 uuid={item.uuid}
