@@ -176,11 +176,9 @@ shipped model ``EVIDENCE_UNIT`` — and as its plain text otherwise.
 
    ``types.yaml`` describes **what the search index contains**. A change of
    the indexed item types — added, removed, their data type, ``indexed``,
-   ``fulltext`` or ``nameVariant`` — is detected at startup and triggers an
-   automatic rebuild and reindex (see :doc:`operations`). A change of
-   ``indexFolding`` or ``caseInsensitive`` is **not** detected: after one,
-   delete the Elasticsearch index ``apu`` and restart, which creates it anew
-   and reindexes every record. Weight tuning does *not* belong here — see the
+   ``fulltext``, ``nameVariant``, ``indexFolding`` or ``caseInsensitive`` — is
+   detected at startup and triggers an automatic rebuild and reindex (see
+   :doc:`operations`). Weight tuning does *not* belong here — see the
    ``relevance`` section of ``searchConfig.yaml``.
 
 Translating configured text

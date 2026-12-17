@@ -64,6 +64,14 @@ public class ItemType {
 	public void setCaseInsensitive(Boolean caseInsensitive) {
 		this.caseInsensitive = caseInsensitive;
 	}
+	/** Folded (tokenized, case- and diacritics-insensitive) analysis: on unless explicitly disabled. */
+	public boolean isIndexFoldingEnabled() {
+		return !Boolean.FALSE.equals(indexFolding);
+	}
+	/** Case-insensitive matching of an unfolded value: off unless explicitly enabled. */
+	public boolean isCaseInsensitiveEnabled() {
+		return Boolean.TRUE.equals(caseInsensitive);
+	}
 	public Object getIndexBoost() {
 		return indexBoost;
 	}

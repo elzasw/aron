@@ -66,6 +66,13 @@ Unreleased
   been sent. An entity the portal already holds is no longer requested. The
   first start after the upgrade requests once more every entity that was
   requested before and has not arrived. See :ref:`entity-requests` (10404).
+- Fixed **reindex**: search index - a change of ``indexFolding`` or
+  ``caseInsensitive`` of a ``STRING`` item in ``types.yaml`` now rebuilds the
+  index at the next start, like a change of the other indexing flags; until
+  now Elasticsearch kept the previous analysis until the index ``apu`` was
+  deleted by hand. The first start after the upgrade rebuilds the index once
+  where an item sets ``indexFolding: false``, which the shipped ``types.yaml``
+  does (10407).
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

@@ -813,10 +813,11 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 			switch (allItemType.getType()) {
 				case STRING:
 					dataType = "text";
-					if (allItemType.getIndexFolding() == null || allItemType.getIndexFolding()) { //defaults to folded
+					// the same decision as TypesLoader.indexedFieldSignature, which
+					// puts it in the schema fingerprint
+					if (allItemType.isIndexFoldingEnabled()) {
 						fieldProperties.put("analyzer", IndexConfig.FOLDING_AND_TOKENIZING_STOP);
-					} else if (Boolean.FALSE.equals(allItemType.getIndexFolding())
-							&& Boolean.TRUE.equals(allItemType.getCaseInsensitive())) {
+					} else if (allItemType.isCaseInsensitiveEnabled()) {
 						fieldProperties.put("analyzer", IndexConfig.TEXT_LONG_KEYWORD_CI);
 						fieldProperties.put("search_analyzer", IndexConfig.TEXT_LONG_KEYWORD_CI);
 					} else {  //unfolded also means untokenized for us

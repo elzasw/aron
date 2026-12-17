@@ -87,12 +87,7 @@ public class TypesLoader {
             List<String> indexedFields = new ArrayList<>();
             for (ItemType itemType : typesConfigDto.getItemTypes()) {
                 if (itemType.isIndexed()) {
-                    // the fulltext and nameVariant flags change what the allText and
-                    // variant-name fields contain, so they are part of the
-                    // indexed-fields CRC - toggling either must reindex
-                    indexedFields.add(itemType.getCode() + itemType.getType().name()
-                            + (itemType.isFulltextEnabled() ? "" : "~NOFT")
-                            + (itemType.isNameVariantEnabled() ? "~NVAR" : ""));
+                    indexedFields.add(indexedFieldSignature(itemType));
                 }
             }
             Collections.sort(indexedFields);
@@ -115,5 +110,30 @@ public class TypesLoader {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * One indexed item type's contribution to the indexed-fields CRC: every flag
+     * that changes what the index holds for it, so toggling one reindexes.
+     * fulltext and nameVariant decide what allText and the variant-name fields
+     * contain; indexFolding and caseInsensitive pick a STRING field's analyzer,
+     * and caseInsensitive only matters for an unfolded one. A default contributes
+     * nothing, so writing it out explicitly does not reindex.
+     */
+    static String indexedFieldSignature(ItemType itemType) {
+        var signature = new StringBuilder(itemType.getCode()).append(itemType.getType().name());
+        if (!itemType.isFulltextEnabled()) {
+            signature.append("~NOFT");
+        }
+        if (itemType.isNameVariantEnabled()) {
+            signature.append("~NVAR");
+        }
+        if (DataType.STRING.equals(itemType.getType()) && !itemType.isIndexFoldingEnabled()) {
+            signature.append("~NOFOLD");
+            if (itemType.isCaseInsensitiveEnabled()) {
+                signature.append("~CI");
+            }
+        }
+        return signature.toString();
     }
 }
