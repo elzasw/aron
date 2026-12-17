@@ -94,7 +94,7 @@
 		<!-- Overrides the Boot 3.5 BOM's 3.17.0 (CVE-2025-48924, fixed in 3.18.0);
 		     drop it with the move to Boot 4, whose BOM manages a fixed version. -->
 		<commons-lang3.version>3.22.0</commons-lang3.version>
-		<springdoc.version>2.8.6</springdoc.version>
+		<swagger-annotations.version>2.2.56</swagger-annotations.version>
 		<guava.version>31.1-jre</guava.version>
 		<kryo.version>5.6.2</kryo.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
@@ -126,9 +126,9 @@
 				<version>${file-transfer.version}</version>
 			</dependency>
 			<dependency>
-				<groupId>org.springdoc</groupId>
-				<artifactId>springdoc-openapi-starter-common</artifactId>
-				<version>${springdoc.version}</version>
+				<groupId>io.swagger.core.v3</groupId>
+				<artifactId>swagger-annotations-jakarta</artifactId>
+				<version>${swagger-annotations.version}</version>
 			</dependency>
 			<!-- All CXF modules, including those that arrive transitively
 			     (cxf-rt-features-logging through file-transfer), resolve to one

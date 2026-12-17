@@ -20,7 +20,7 @@ and `api/`.
   portal runs its
   [last OSS release, 3.5.16](https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/),
   and fixes to Spring, Tomcat, Hibernate and the rest of the BOM now reach 3.5
-  only through commercial support. Moving to Boot 4.2 (step 7) is therefore the
+  only through commercial support. Moving to Boot 4.2 (step 6) is therefore the
   one upgrade that is not optional. The other steps either prepare for it or
   are cheap enough to do on the way. While Boot 4 is still ahead, a security
   fix in a component whose own line is still maintained (PostgreSQL JDBC,
@@ -32,7 +32,7 @@ and `api/`.
 
 ## Next steps
 
-Steps 1–4 stay within the current version lines, carry little risk, and also
+Steps 1–3 stay within the current version lines, carry little risk, and also
 suit a 2.0.x release branch. Every step a deployment can notice adds its
 changelog entry in the same commit (CLAUDE.md, "Documentation").
 
@@ -48,16 +48,7 @@ A test that uploads through `/cxf/ft` with file-transfer's own client would
 cover this path permanently: the suite's server listens on a real port, and
 the client needs nothing beyond ARON's classpath.
 
-### 2. Replace springdoc with `swagger-annotations-jakarta`
-
-`springdoc-openapi-starter-common` (2.8.6) is used only for its annotations,
-in the generated interfaces and in `RedirectApi`, `ReferencedFileRS` and
-`TileRS`. `io.swagger.core.v3:swagger-annotations-jakarta` is all the code
-needs. springdoc 2.x works only with Boot 3, so it would have to move to 3.x
-for Boot 4 anyway. Its `jackson-dataformat-yaml` goes with it, which is
-harmless: the configuration loaders read YAML through SnakeYAML.
-
-### 3. Remove Guava
+### 2. Remove Guava
 
 Guava 31.1-jre is used at 8 call sites:
 
@@ -71,7 +62,7 @@ Guava 31.1-jre is used at 8 call sites:
 31.1 is flagged by vulnerability scanners (CVE-2023-2976, CVE-2020-8908). The
 affected code is not reachable from ARON, but the finding repeats in every scan.
 
-### 4. Patch and minor bumps within current lines
+### 3. Patch and minor bumps within current lines
 
 Backend and build:
 
@@ -104,7 +95,7 @@ Contract (`api`):
   check: an empty diff means the upgrade changes nothing. Update the
   "tested ~1.11 line" comment in the root pom.
 
-### 5. Frontend majors
+### 4. Frontend majors
 
 These do not depend on the backend steps.
 
@@ -119,7 +110,7 @@ These do not depend on the backend steps.
   guards the plural handling.
 - jsdom 28 → 31.
 
-### 6. Decisions needed before Boot 4
+### 5. Decisions needed before Boot 4
 
 - **A. Elasticsearch 8.19 support.** Boot 4 brings the 9.x Java client, and
   Elastic supports a client only against
@@ -138,7 +129,7 @@ These do not depend on the backend steps.
   It is tracked as file-transfer's own issue #2 (release 3.0, Jakarta EE 11,
   Spring Boot 4). Boot 4 cannot ship before it.
 
-### 7. Spring Boot 4.2
+### 6. Spring Boot 4.2
 
 Go to 4.2 directly: it is the newest line, with the longest OSS window, and
 nothing is gained by passing through 4.0 or 4.1. These are the parts that
