@@ -16,6 +16,11 @@ Unreleased
   :ref:`upgrading-from-old-portal` what a deployment of the old portal has to
   change. The entries below are the changes since the release candidate
   2.0.0-RC-1.
+- New **upgrade**: required versions - PostgreSQL 15 or newer and
+  Elasticsearch 8.19 or 9.x, the oldest versions their vendors still support;
+  a later release raises them as versions reach their end of life. An
+  installation on older versions upgrades them first; see
+  :ref:`upgrading-minimum-versions`.
 - New **config** **api**: orders of archival records, as in the old portal -
   "Order" on a record's page, a basket and an order form per archive. Off
   unless ``webResources.order`` names an ``order.yaml``; the shipped

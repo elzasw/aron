@@ -13,14 +13,33 @@ Prerequisites
      - Notes
    * - Java 21 or newer (JRE or JDK)
      - The application is a single executable jar.
-   * - PostgreSQL
+   * - PostgreSQL 15 or newer
      - Primary data store (APUs, imported packages, import journal).
-   * - Elasticsearch (optional)
+   * - Elasticsearch 8.19 or 9.x (optional)
      - Default search engine. Deployments may instead run the **embedded
        Lucene** engine (``search.engine: lucene``), which needs no external
        search server; Elasticsearch remains the recommended production
        engine. No Elasticsearch analysis plugins are required — the index
-       uses built-in analyzers only.
+       uses built-in analyzers only. A new installation should start on 9.x:
+       Elastic's support of 8.x ends on 15 July 2027, and the portal's own
+       tests run against 9.x.
+
+Supported versions
+------------------
+
+The portal requires at least the **oldest version its vendor still supports**
+when a release is made: a database or search server past its end of life gets
+no security fixes. At the release of 2.0.0 that is:
+
+- **PostgreSQL 15**, supported by the PostgreSQL project until November 2027;
+- **Elasticsearch 8.19**, the last 8.x version, supported by Elastic until
+  15 July 2027.
+
+A later release raises the minimum once a version reaches its end of life, and
+its changelog announces it with an **upgrade** entry. Plan the upgrades of the
+database and the search server by the vendors' dates:
+https://www.postgresql.org/support/versioning/ and
+https://www.elastic.co/support/eol.
 
 Artifact and layout
 ===================

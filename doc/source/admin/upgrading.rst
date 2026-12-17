@@ -19,6 +19,13 @@ General procedure
    Those are the ones that need something from you; everything else takes effect
    with the new jar.
 
+#. **Check the prerequisites.** A release may raise the minimum versions of
+   Java, PostgreSQL and Elasticsearch (:doc:`install`, "Supported versions");
+   an **upgrade** entry says so. Upgrade those first, each by its vendor's
+   procedure. Elasticsearch needs no data migration: the index is derived data,
+   and a portal that finds an empty server builds the index anew at its first
+   start.
+
 #. **Back up the database.** PostgreSQL is the only component that needs a
    backup; the search index is derived data and the stored files are not
    changed by an upgrade.
@@ -94,6 +101,21 @@ Steps of individual releases
 
 A release that needs more than the general procedure has a section here, and
 the changelog entry marked **upgrade** links to it.
+
+.. _upgrading-minimum-versions:
+
+From 2.0.0-RC-1: PostgreSQL 15 and Elasticsearch 8.19 at least
+--------------------------------------------------------------
+
+2.0.0 states the versions it requires: **PostgreSQL 15** or newer and, where
+the deployment uses Elasticsearch, **8.19 or 9.x** — the oldest versions their
+vendors still support (:doc:`install`, "Supported versions"). An installation
+on older versions upgrades them before it starts 2.0.0:
+
+- PostgreSQL by its own procedure, ``pg_upgrade`` or a dump restored into the
+  new server, after the database backup of the general procedure;
+- Elasticsearch preferably straight to 9.x, whose support lasts longer. An
+  empty new server is enough: the portal builds the index at its first start.
 
 .. _upgrading-monitoring-port:
 
@@ -189,9 +211,16 @@ read the log before the production start. The ``intervals`` key of a facet is
 no longer accepted and stops the startup too; remove it. ``MULTI_REF_EXT``
 facets are served to the old API only.
 
+**Database and search server.** The old portal ran on Elasticsearch 7, and its
+example installation on PostgreSQL 11; 2.0 needs PostgreSQL 15 or newer and
+Elasticsearch 8.19 or 9.x (:doc:`install`, "Supported versions"). Upgrade
+PostgreSQL by its own procedure before the first start of 2.0, which then
+migrates the schema.
+
 **Elasticsearch.** The index no longer needs the ICU analysis plugin; built-in
 analyzers only. The indexed-fields configuration of 2.0 differs from the old
-portal's, so the first start rebuilds the whole index. A deployment may instead
+portal's, so the first start rebuilds the whole index — which is why a new,
+empty Elasticsearch 9.x server is all the move needs. A deployment may instead
 run without Elasticsearch on the embedded engine (``search.engine: lucene``),
 at the price of a reduced old-API search; see :doc:`search`.
 

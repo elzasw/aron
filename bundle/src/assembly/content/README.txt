@@ -45,14 +45,19 @@ Requirements
 ------------
 
   * JDK 21 or newer
-  * PostgreSQL
-  * Elasticsearch - optional. The portal ships two interchangeable search
+  * PostgreSQL 15 or newer
+  * Elasticsearch 8.19 or 9.x (9.x for a new installation) - optional.
+    The portal ships two interchangeable search
     engines behind one interface (search.engine). "elasticsearch" is the
     production engine; "lucene" is embedded and needs no external service, at
     the price of a reduced legacy search API. Switching is a configuration
     change, not a different build.
 
 The index needs no Elasticsearch plugins - it uses built-in analyzers only.
+
+The minimum versions are the oldest ones their vendors still support when the
+release is made; a later release raises them as versions reach their end of
+life (administrator documentation, Installation - Supported versions).
 
 
 Installation
