@@ -91,6 +91,8 @@ public class ApuProcessor {
 	private Map<UUID, LabelChanges.Label> writtenLabels = new HashMap<>();
 	private Map<String, LevelStats> apuIdsStates = new HashMap<>();
 	private Map<String, DigitalObject> existingDaos = new HashMap<>();
+	// archival entities the source references; those the portal does not hold are requested from Transfagent
+	private Set<UUID> referencedEntities = new HashSet<>();
 
 	private static final int CACHE_SIZE = 100;
 
@@ -156,6 +158,9 @@ public class ApuProcessor {
 				log.debug("Processing apu source {}, process chunk of size {}", reader.getUuid(), apus.size());
 			}, CACHE_SIZE);
 			removeNotUsedRelations(apuSourceRef);
+			// in this transaction, so a failed import neither answers nor makes a request
+			apuRequestQueue.deleteAnswered(apuSourceRef.getId());
+			apuRequestQueue.requestMissing(referencedEntities);
 			indexDirtyRepository.markDirtyBySource(apuSourceRef.getId());
 			markReferrersOfChangedLabels();
 		} catch (Exception e) {
@@ -289,6 +294,7 @@ public class ApuProcessor {
 		writtenLabels.clear();
 		apuIdsStates.clear();
 		existingDaos.clear();
+		referencedEntities.clear();
 	}
 
 	@Scheduled(fixedDelay = 60000)
@@ -359,7 +365,6 @@ public class ApuProcessor {
 		saveCache.put(apu.getUuid(), apuEntity);
 		writtenLabels.put(apuEntity.getUuid(), new LabelChanges.Label(apuEntity.getName(), apuEntity.getIndexedName()));
 		recordRelations(apuEntity, parts);
-		//apuRequestQueue.removeForApuId(apuEntity.getUuid());
 	}
 
 	/**
@@ -431,7 +436,7 @@ public class ApuProcessor {
 				item.setVisible(itemRef.isVisible() == null || itemRef.isVisible());
 				if (itemRef.getType().equals("ORIGINATOR_REF") || itemRef.getType().equals("AP_REF")) { // only archival
 																										// entities
-					apuRequestQueue.add(itemRef.getValue());
+					referencedEntities.add(UUID.fromString(itemRef.getValue()));
 				}
 			} else if (o instanceof ItemDateRange) {
 				ItemDateRange itemDateRange = (ItemDateRange) o;

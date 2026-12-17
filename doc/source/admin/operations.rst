@@ -75,6 +75,37 @@ not changed are skipped using a content-hash journal stored in the database
 (``import_journal`` table), so leaving processed transfers in place is
 harmless.
 
+.. _entity-requests:
+
+Requests for referenced entities
+--------------------------------
+
+A delivered record may reference an archival entity — an access point or an
+originator (``AP_REF``, ``ORIGINATOR_REF``) — that the portal does not hold.
+The import then records a request for it (table ``queued_apu``), and every
+minute the portal sends the requests that are due to Transfagent at
+``transformation-agent-url``. Transfagent delivers the entity as an ordinary
+import, and that import deletes the request. An entity the portal holds is
+never requested, and a failed import neither records nor deletes a request.
+
+A request Transfagent accepts but does not answer — it does not know the
+entity, or preparing it failed — is sent again after
+``transfagent.request.retry-interval`` (default ``24h``), until
+``transfagent.request.max-attempts`` requests (default ``7``) have been sent.
+Then the portal gives up: the log says ``Sent the last of 7 requests for …
+referenced entities; they are not requested again`` and lists them, and their
+rows stay in the table with an empty ``next_request_at``, so later references
+do not request them again. To request them again — for example once
+Transfagent can serve them::
+
+   UPDATE queued_apu SET request_count = 0, next_request_at = now()
+   WHERE next_request_at IS NULL;
+
+They are sent within a minute. A request Transfagent does not accept at all —
+it is not running, or ``transformation-agent-url`` is wrong — does not count:
+it stays due, is retried every minute, and
+``aron_transfagent_request_pending_oldest_age_seconds`` (see `Metrics`_) grows.
+
 Withdrawing published data
 --------------------------
 
@@ -208,13 +239,15 @@ monitoring profile; adjust them to the deployment.
      - Entries waiting to be written to the search index.
      -
    * - ``aron_transfagent_request_pending_oldest_age_seconds``
-     - Age of the oldest request for a referenced entity that Transfagent has
-       not accepted yet. The portal sends them every minute, so a growing value
-       means Transfagent is not running or ``transformation-agent-url`` does not
-       point at it; the log shows ``Fail to send apu requests batch``.
+     - How long the oldest request for a referenced entity has been due
+       without Transfagent accepting it — a new request or a repeated one
+       ("Requests for referenced entities" above). The portal sends them every
+       minute, so a growing value means Transfagent is not running or
+       ``transformation-agent-url`` does not point at it; the log shows
+       ``Fail to send apu requests batch``.
      - > 3600
    * - ``aron_transfagent_request_pending_count``
-     - Requests waiting to be sent to Transfagent.
+     - Requests due to be sent to Transfagent.
      -
    * - ``aron_import_running_seconds``
      - How long the current import or withdrawal of data has been running.

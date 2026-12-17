@@ -122,17 +122,22 @@ class MonitoringTest extends AbstractTest {
 	}
 
 	@Test
-	void transfagentBacklogIsTheAgeOfTheOldestUnsentRequest() {
-		UUID uuid = UUID.randomUUID();
-		jdbcTemplate.update("INSERT INTO queued_apu(created, apu_id, request_sent) VALUES (?, ?, false)",
-				LocalDateTime.now().minusHours(2), uuid);
+	void transfagentBacklogIsTheAgeOfTheOldestDueRequest() {
+		UUID due = UUID.randomUUID();
+		UUID repeatedLater = UUID.randomUUID();
+		LocalDateTime now = LocalDateTime.now();
+		jdbcTemplate.update("INSERT INTO queued_apu(created, apu_id, next_request_at) VALUES (?, ?, ?)",
+				now.minusHours(2), due, now.minusHours(2));
+		// sent long ago and not due again yet: waits for its retry, not for Transfagent
+		jdbcTemplate.update("INSERT INTO queued_apu(created, apu_id, request_count, next_request_at) VALUES (?, ?, 1, ?)",
+				now.minusDays(3), repeatedLater, now.plusHours(1));
 		try {
 			metrics.sample();
 
-			assertThat(gauge("aron.transfagent.request_pending_oldest_age_seconds")).isGreaterThanOrEqualTo(7199);
+			assertThat(gauge("aron.transfagent.request_pending_oldest_age_seconds")).isBetween(7199d, 86400d);
 			assertThat(gauge("aron.transfagent.request_pending_count")).isGreaterThanOrEqualTo(1);
 		} finally {
-			jdbcTemplate.update("DELETE FROM queued_apu WHERE apu_id = ?", uuid);
+			jdbcTemplate.update("DELETE FROM queued_apu WHERE apu_id IN (?, ?)", due, repeatedLater);
 		}
 	}
 

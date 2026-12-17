@@ -120,8 +120,14 @@ application.yml
        references) are unaffected — their URLs pass through to the client and
        the portal never touches the bytes.
    * - ``transformation-agent-url``
-     - SOAP endpoint of the external Transform agent (file/format
-       transformations).
+     - SOAP endpoint of Transfagent at which the portal requests the
+       referenced entities it does not hold (see :ref:`entity-requests`).
+   * - ``transfagent.request.retry-interval``,
+       ``transfagent.request.max-attempts``
+     - How long the portal waits before it sends again a request Transfagent
+       has not answered (default ``24h``), and how many requests for one
+       entity it sends before it gives up (default ``7``). An interval that is
+       not positive, or fewer than one request, stops the startup.
    * - ``server.servlet.context-path``
      - Optional subpath for standalone subpath deployments (see
        :doc:`install`).

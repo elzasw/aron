@@ -73,7 +73,7 @@ public class AronMonitoringMetrics implements MeterBinder {
 	/** The index lagging behind the database (doc/search-port.md §12). */
 	private final BacklogSampler dirtySet;
 
-	/** Requests for referenced entities Transfagent has not accepted yet. */
+	/** Requests for referenced entities due to be sent and not yet accepted by Transfagent. */
 	private final BacklogSampler pendingRequests;
 
 	/** Epoch millis of the last good database probe; the creation time until then. */
@@ -103,8 +103,9 @@ public class AronMonitoringMetrics implements MeterBinder {
 		// both ages are computed by the database against its own clock, the one the rows were written with
 		this.dirtySet = new BacklogSampler("index dirty set", jdbcTemplate,
 				"SELECT COUNT(*), MIN(requested_at), LOCALTIMESTAMP FROM index_dirty");
+		// a request waits from when it became due: a new one at once, a repetition after the retry interval
 		this.pendingRequests = new BacklogSampler("Transfagent request queue", jdbcTemplate,
-				"SELECT COUNT(*), MIN(created), LOCALTIMESTAMP FROM queued_apu WHERE request_sent = false");
+				"SELECT COUNT(*), MIN(next_request_at), LOCALTIMESTAMP FROM queued_apu WHERE next_request_at <= LOCALTIMESTAMP");
 	}
 
 	@Override
@@ -121,10 +122,11 @@ public class AronMonitoringMetrics implements MeterBinder {
 				"Entries of the index dirty set (a record may be listed more than once)");
 		gauge(registry, "aron.transfagent.request_pending_oldest_age_seconds",
 				m -> m.pendingRequests.oldestAgeSeconds(),
-				"Age of the oldest request for a referenced entity not yet accepted by Transfagent; grows while"
-						+ " Transfagent cannot be reached; -1 when none waits");
+				"Age of the oldest request for a referenced entity that is due and not yet accepted by Transfagent,"
+						+ " counted from when it became due; grows while Transfagent cannot be reached; -1 when none"
+						+ " waits");
 		gauge(registry, "aron.transfagent.request_pending_count", m -> m.pendingRequests.count(),
-				"Requests for referenced entities not yet accepted by Transfagent");
+				"Requests for referenced entities that are due and not yet accepted by Transfagent");
 		gauge(registry, "aron.import.running_seconds", m -> m.importActivity.runningSeconds(),
 				"Seconds the longest current import or withdrawal has held its lock; -1 when idle");
 		gauge(registry, "aron.import.failing_age_seconds", m -> m.importActivity.failingAgeSeconds(),

@@ -60,8 +60,8 @@
       "key": "aron.transfagent.request_pending_oldest_age_seconds",
       "name": { "en": "Oldest request not accepted by Transfagent", "cs": "Nejstarší požadavek nepřevzatý Transfagentem" },
       "description": {
-        "en": "Age of the oldest request for a referenced entity that Transfagent has not accepted yet; -1 when none waits. Requests are sent every 60 s, so a growing value means Transfagent cannot be reached (down, wrong transformation-agent-url) or refuses them.",
-        "cs": "Stáří nejstaršího požadavku na odkazovanou entitu, který Transfagent dosud nepřevzal; -1, když žádný nečeká. Požadavky se odesílají každých 60 s, rostoucí hodnota tedy znamená, že Transfagent není dostupný (neběží, chybná transformation-agent-url) nebo požadavky odmítá."
+        "en": "How long the oldest request for a referenced entity has been due - a new one or a repeated one - without Transfagent accepting it; -1 when none waits. Requests are sent every 60 s, so a growing value means Transfagent cannot be reached (down, wrong transformation-agent-url) or refuses them.",
+        "cs": "Jak dlouho je nejstarší požadavek na odkazovanou entitu - nový nebo opakovaný - na řadě k odeslání, aniž by ho Transfagent převzal; -1, když žádný nečeká. Požadavky se odesílají každých 60 s, rostoucí hodnota tedy znamená, že Transfagent není dostupný (neběží, chybná transformation-agent-url) nebo požadavky odmítá."
       },
       "unit": "s",
       "type": "gauge",
@@ -73,8 +73,8 @@
       "key": "aron.transfagent.request_pending_count",
       "name": { "en": "Requests waiting for Transfagent", "cs": "Požadavky čekající na Transfagent" },
       "description": {
-        "en": "Requests for referenced entities that Transfagent has not accepted yet. The age of the oldest one is what alerts.",
-        "cs": "Počet požadavků na odkazované entity, které Transfagent dosud nepřevzal. Upozorňuje stáří nejstaršího z nich."
+        "en": "Requests for referenced entities that are due to be sent and Transfagent has not accepted yet. The age of the oldest one is what alerts.",
+        "cs": "Počet požadavků na odkazované entity, které jsou na řadě k odeslání a Transfagent je dosud nepřevzal. Upozorňuje stáří nejstaršího z nich."
       },
       "unit": "count",
       "type": "gauge",

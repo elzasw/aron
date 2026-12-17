@@ -250,4 +250,28 @@
         <dropColumn tableName="apu" columnName="reindex"/>
     </changeSet>
 
+    <!-- Requests for referenced entities (ApuRequestQueue): a row is a request to
+         Transfagent for an entity the portal does not hold. The import that delivers
+         the entity deletes it; one Transfagent does not answer is sent again at
+         next_request_at, and NULL there means the portal gave up after the configured
+         number of requests. -->
+    <changeSet id="4" author="petr.pytelka@lightcomp.cz">
+        <addColumn tableName="queued_apu">
+            <column name="request_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_requested_at" type="datetime"/>
+            <column name="next_request_at" type="datetime"/>
+        </addColumn>
+        <!-- rows were never deleted: those of the entities that arrived are answered -->
+        <sql>DELETE FROM queued_apu WHERE apu_id IN (SELECT uuid FROM apu)</sql>
+        <!-- sent once and never answered: requested again at the first start -->
+        <sql>UPDATE queued_apu SET request_count = 1, last_requested_at = created, next_request_at = LOCALTIMESTAMP WHERE request_sent = true</sql>
+        <sql>UPDATE queued_apu SET next_request_at = COALESCE(created, LOCALTIMESTAMP) WHERE request_count = 0</sql>
+        <dropColumn tableName="queued_apu" columnName="request_sent"/>
+        <createIndex indexName="idx_queued_apu_next_request_at" tableName="queued_apu" unique="false">
+            <column name="next_request_at" />
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

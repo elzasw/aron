@@ -160,7 +160,7 @@ shipped defaults:
 | `aron.db.last_success_age_seconds` | Seconds since a pool connection last passed `isValid(5 s)` in the sampler. Grows while the database is unreachable or the pool has no free connection. | > 300 |
 | `aron.search.last_success_age_seconds` | Seconds since the smallest search the port accepts (one hit, no facets, through `IndexingService`) last succeeded. Works the same for both engines. | > 300 |
 | `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: the synchronization after a committed import keeps failing (for example, Elasticsearch is down). The import itself succeeded, and the set is retried every minute (bug 10403), so only a lasting failure lets the age grow. Search meanwhile quietly serves stale records. The marks are written in the import's transaction with `CURRENT_TIMESTAMP`, which PostgreSQL fixes at the transaction's start, so they become visible already as old as the import: the threshold must not be shorter than the running import's. An Elasticsearch outage needs no short one here, the search probe reports it within minutes. | > 21600 |
-| `aron.transfagent.request_pending_oldest_age_seconds` | Age of the oldest `queued_apu` row with `request_sent = false`; `-1` when none. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). The sender is a `@Scheduled` task, so a dead scheduler shows here too (and, with work waiting, in the dirty set's age, whose retry runs on the same scheduler). | > 3600 |
+| `aron.transfagent.request_pending_oldest_age_seconds` | How long the oldest due `queued_apu` row (`next_request_at` in the past) has been due; `-1` when none. A new request is due at once, an unanswered one again after the retry interval (bug 10404), so a repetition does not count its earlier wait. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). The sender is a `@Scheduled` task, so a dead scheduler shows here too (and, with work waiting, in the dirty set's age, whose retry runs on the same scheduler). | > 3600 |
 | `aron.import.running_seconds` | How long the current import or withdrawal has held its lock (APUSRC or DAO, whichever is longer); `-1` when idle. Catches a hung import: while it holds the lock, every further delivery fails with "Concurrent apu upload is running". | > 21600 (*calibrate*) |
 | `aron.import.failing_age_seconds` | Seconds since the current failure streak of imports began; `-1` when the last import succeeded. A single bad package followed by good ones does not alert; deliveries that keep failing do. A failed index synchronization is not a failed import: it shows in the dirty set's age. | > 3600 |
 | `disk.free_bytes` | Micrometer `disk_free_bytes`: the filesystem of the working directory, which holds `./data` (tiles, files, Lucene) in the default layout. | < 10 GiB |
@@ -180,10 +180,12 @@ sampler.
 
 ### 6.3 Deliberately left out
 
-- **Requests answered by Transfagent.** "Requested, and the entity never
-  arrived" would be an anti-join of `queued_apu` with `apu`. Rows are never
-  deleted, and some targets can never be served, so the result would have a
-  permanent residue (see §9).
+- **Requests Transfagent did not answer.** Since bug 10404 the delivery of an
+  entity deletes its request, so the rows with `request_count > 0` are exactly
+  the unanswered ones, and a given-up request has `next_request_at` null. Still
+  not a metric: an entity Transfagent cannot serve stays given up for good, so
+  a count would carry a permanent residue no threshold fits. The log names
+  each request the portal gives up on.
 - Request rates and latencies (`http_server_requests`), connection-pool
   details, Elasticsearch cluster status: available through the `metrics`
   command when someone is diagnosing, not needed to know the instance is
@@ -259,7 +261,10 @@ changes.
   A failed batch stays whole and batches go in uuid order, so the retry hits
   the same batch forever and nothing after it is written. The lag gauge alerts,
   but nothing names the record; the fix isolates it by splitting the batch.
-- **`queued_apu` is never cleaned** (bug 10404). The `removeForApuId` call in
-  `ApuProcessor` is commented out, so the table only grows, and the sender's
-  60-second query on it has no index on `request_sent`. Each entity is
-  requested once and never again, so an unanswered request stays unanswered.
+- **`queued_apu` was never cleaned** (bug 10404, fixed): the table only grew,
+  the sender's 60-second query had no index, and each entity was requested
+  once and never again. Now an import records and deletes requests in its own
+  transaction (only for entities the portal does not hold), an unanswered
+  request is repeated after `transfagent.request.retry-interval` until
+  `transfagent.request.max-attempts` are spent, and the sender selects by the
+  indexed `next_request_at`.

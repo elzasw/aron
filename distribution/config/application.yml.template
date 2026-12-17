@@ -17,6 +17,13 @@ spring:
 
 types-config: "./config/types.yaml"
 transformation-agent-url: "http://127.0.0.1:8088/ws/ApuTransformManager"
+# Pozadavky na odkazovane entity, ktere portal nema (AP_REF, ORIGINATOR_REF):
+# pozadavek, na ktery Transfagent neodpovi, se po retry-interval odesle znovu,
+# nejvyse max-attempts krat celkem; pak se entita uz nepozaduje.
+#transfagent:
+#  request:
+#    retry-interval: 24h
+#    max-attempts: 7
 
 files:
   storage: ./data/fileStorage

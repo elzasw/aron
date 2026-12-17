@@ -57,6 +57,10 @@ public interface ApuEntityRepository extends JpaRepository<ApuEntity, Long> {
 
 	List<ApuEntity> findAllByUuidIn(@Param("ids") Collection<UUID> ids);
 
+	/** The given uuids that name an existing APU. */
+	@Query("SELECT ae.uuid FROM ApuEntity ae WHERE ae.uuid IN (:uuids)")
+	List<UUID> findExistingUuids(@Param("uuids") Collection<UUID> uuids);
+
 	@Query("SELECT ae.id FROM ApuEntity ae WHERE ae.id>:after ORDER BY ae.id asc LIMIT :numItems")
 	List<Long> findIds(@Param("after") long after, @Param("numItems") long numItems);
 

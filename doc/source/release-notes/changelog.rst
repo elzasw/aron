@@ -48,6 +48,16 @@ Unreleased
   ``aron_index_dirty_oldest_age_seconds`` shows how far the index is behind.
   Rows inserted into ``index_dirty`` by hand are written within a minute too,
   no longer at the next import or start (10403).
+- Fixed **config**: requests for referenced entities - the portal asks
+  Transfagent for an access point or originator that a delivered record
+  references and the portal does not hold. Such a request used to be sent once
+  and never again, and the table holding them only grew. Now the delivery of
+  the entity deletes its request, and a request Transfagent does not answer is
+  sent again after ``transfagent.request.retry-interval`` (default ``24h``)
+  until ``transfagent.request.max-attempts`` requests (default ``7``) have
+  been sent. An entity the portal already holds is no longer requested. The
+  first start after the upgrade requests once more every entity that was
+  requested before and has not arrived. See :ref:`entity-requests` (10404).
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per
