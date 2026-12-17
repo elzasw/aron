@@ -451,8 +451,7 @@ the two files cannot disagree:
 - ``ENUM`` / ``MULTI_REF`` facet — ``values: [...]``
 - ``FULLTEXT`` facet — ``q: text``
 - ``UNITDATE`` facet — ``from:`` and/or ``to:`` (a year, a date, or a full
-  timestamp). Quote a date or a timestamp (``from: "1850-05-01"``): YAML reads
-  an unquoted one as a date of its own, and the tile's search then fails.
+  timestamp: ``1850``, ``1850-05-01``, ``1850-05-01T10:00:00``).
 
 ``image`` names a file of ``webResources.images`` (see above);
 ``positionX``/``positionY`` move the crop of a picture whose subject is not in
@@ -462,7 +461,8 @@ A ``GRID`` tile with no picture keeps the portal's primary colour.
 
 The **startup fails** on a mistake rather than serving a tile that cannot work:
 an unknown facet for that section, a filter whose shape does not fit the
-facet's type, a filter on a facet that waits for another facet's selection
+facet's type, a dating bound that is not a year, a date or a timestamp, a
+filter on a facet that waits for another facet's selection
 (see :doc:`search`) when the tile does not select that value too, ``apuType:
 COLLECTION`` (the one record type with no section of its own), a span outside
 1–2, an image that is not a readable file, a group without a label or without

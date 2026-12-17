@@ -2,9 +2,7 @@ package cz.aron.web.v1;
 
 import java.text.Normalizer;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.Year;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -555,22 +553,11 @@ public class SearchController implements SearchApi {
 		}
 	}
 
-	/** Accepts a year (1190), a date (1190-05-01) or a full ISO date-time; expands to the interval edge. */
+	/** A bound as {@link DatingBoundParser#parse} reads it; an unreadable one is the client's error. */
 	private static LocalDateTime parseBound(String value, boolean upper, String facet) {
-		if (value == null || value.isBlank()) {
-			return null;
-		}
 		try {
-			if (value.matches("\\d{1,4}")) {
-				Year year = Year.parse(String.format("%04d", Integer.parseInt(value)));
-				return upper ? year.atMonth(12).atEndOfMonth().atTime(23, 59, 59) : year.atDay(1).atStartOfDay();
-			}
-			if (value.matches("\\d{4}-\\d{2}-\\d{2}")) {
-				LocalDate date = LocalDate.parse(value);
-				return upper ? date.atTime(23, 59, 59) : date.atStartOfDay();
-			}
-			return LocalDateTime.parse(value);
-		} catch (DateTimeParseException | NumberFormatException e) {
+			return DatingBoundParser.parse(value, upper);
+		} catch (DateTimeParseException e) {
 			throw badRequest("Invalid date bound '" + value + "' of facet '" + facet + "'.");
 		}
 	}

@@ -73,6 +73,11 @@ Unreleased
   deleted by hand. The first start after the upgrade rebuilds the index once
   where an item sets ``indexFolding: false``, which the shipped ``types.yaml``
   does (10407).
+- Fixed: home page tiles - a dating filter whose ``from:`` or ``to:`` was an
+  unquoted date or timestamp (``from: 1850-05-01``) passed the startup check,
+  and the tile then led the reader to an error page. Such a bound now works as
+  written, quoted or not, and a bound that is not a year, a date or a
+  timestamp stops the startup (10406).
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

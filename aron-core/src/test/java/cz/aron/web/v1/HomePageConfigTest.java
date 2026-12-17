@@ -3,6 +3,7 @@ package cz.aron.web.v1;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -155,6 +156,40 @@ class HomePageConfigTest {
 				});
 	}
 
+	/**
+	 * Every way a deployment may write a dating bound. YAML reads an unquoted
+	 * date or timestamp as a date of its own; the tile must still hand the search
+	 * a bound it reads as the deployment wrote it.
+	 */
+	static List<Arguments> datingBounds() {
+		return List.of(
+				Arguments.of("1850", "1850", LocalDateTime.of(1850, 1, 1, 0, 0)),
+				Arguments.of("1850-05-01", "1850-05-01", LocalDateTime.of(1850, 5, 1, 0, 0)),
+				Arguments.of("\"1850-05-01\"", "1850-05-01", LocalDateTime.of(1850, 5, 1, 0, 0)),
+				// built in a Julian calendar: read back from it, not shifted by ten days
+				Arguments.of("1500-05-01", "1500-05-01", LocalDateTime.of(1500, 5, 1, 0, 0)),
+				Arguments.of("1850-05-01T10:15:30", "1850-05-01T10:15:30", LocalDateTime.of(1850, 5, 1, 10, 15, 30)),
+				Arguments.of("1850-05-01 10:15:30.25", "1850-05-01T10:15:30.250",
+						LocalDateTime.of(1850, 5, 1, 10, 15, 30, 250_000_000)));
+	}
+
+	@ParameterizedTest(name = "from: {0}")
+	@MethodSource("datingBounds")
+	void aDatingBoundReachesTheSearchAsWritten(String written, String expected, LocalDateTime searched) {
+		var tile = (SearchTile) render(oneTile("""
+				- label: Podle datace
+				  apuType: ARCH_DESC
+				  filters:
+				    - facet: UNIT_DATE
+				      from: %s
+				""".formatted(written))).getGroups().get(0).getTiles().get(0);
+
+		assertThat(tile.getFilters()).singleElement().isInstanceOfSatisfying(RangeFilter.class, filter -> {
+			assertThat(filter.getFrom()).isEqualTo(expected);
+			assertThat(DatingBoundParser.parse(filter.getFrom(), false)).isEqualTo(searched);
+		});
+	}
+
 	@Test
 	void aTileLeadingOutOfThePortalIsALink() {
 		var page = render("""
@@ -280,6 +315,21 @@ class HomePageConfigTest {
 						    - facet: UNIT_DATE
 						      values: [1800]
 						"""), List.of("'from' or a 'to'")),
+				// the search would answer 400 to either bound
+				Arguments.of("dating bound that is not a date", oneTile("""
+						- label: Datace
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_DATE
+						      from: kolem 1850
+						"""), List.of("'from'", "kolem 1850")),
+				Arguments.of("dating bound on a day that does not exist", oneTile("""
+						- label: Datace
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_DATE
+						      to: "1850-02-30"
+						"""), List.of("'to'", "1850-02-30")),
 				Arguments.of("both a url and a section", oneTile("""
 						- label: Matriky
 						  url: https://example.org
