@@ -197,11 +197,13 @@ monitoring profile; adjust them to the deployment.
      - > 300
    * - ``aron_index_dirty_oldest_age_seconds``
      - How far the search index is behind the database: the age of the oldest
-       record still waiting to be written to it. Writing is retried every
-       minute, so the value grows only while it keeps failing, typically while
-       Elasticsearch is unavailable; search then shows outdated records
-       ("Index synchronization after an import" above).
-     - > 3600
+       record still waiting to be written to it, counted from the start of the
+       import that delivered it - right after a long import the value is
+       already that import's duration. Writing is retried every minute, so the
+       value keeps growing only while it fails, typically while Elasticsearch
+       is unavailable; search then shows outdated records ("Index
+       synchronization after an import" above).
+     - > 21600
    * - ``aron_index_dirty_count``
      - Entries waiting to be written to the search index.
      -
@@ -218,7 +220,7 @@ monitoring profile; adjust them to the deployment.
      - How long the current import or withdrawal of data has been running.
        While an import holds its lock, every further delivery fails with
        ``Concurrent apu upload is running``; a restart releases it.
-     - > 7200
+     - > 21600
    * - ``aron_import_failing_age_seconds``
      - Seconds since imports began to fail; ``-1`` when the last one
        succeeded. The log names the reason of each failed import. A failure

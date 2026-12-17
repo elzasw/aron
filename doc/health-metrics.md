@@ -159,9 +159,9 @@ shipped defaults:
 |---|---|---|
 | `aron.db.last_success_age_seconds` | Seconds since a pool connection last passed `isValid(5 s)` in the sampler. Grows while the database is unreachable or the pool has no free connection. | > 300 |
 | `aron.search.last_success_age_seconds` | Seconds since the smallest search the port accepts (one hit, no facets, through `IndexingService`) last succeeded. Works the same for both engines. | > 300 |
-| `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: the synchronization after a committed import keeps failing (for example, Elasticsearch is down). The import itself succeeded, and the set is retried every minute (bug 10403), so only a lasting failure lets the age grow. Search meanwhile quietly serves stale records. | > 3600 |
+| `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: the synchronization after a committed import keeps failing (for example, Elasticsearch is down). The import itself succeeded, and the set is retried every minute (bug 10403), so only a lasting failure lets the age grow. Search meanwhile quietly serves stale records. The marks are written in the import's transaction with `CURRENT_TIMESTAMP`, which PostgreSQL fixes at the transaction's start, so they become visible already as old as the import: the threshold must not be shorter than the running import's. An Elasticsearch outage needs no short one here, the search probe reports it within minutes. | > 21600 |
 | `aron.transfagent.request_pending_oldest_age_seconds` | Age of the oldest `queued_apu` row with `request_sent = false`; `-1` when none. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). The sender is a `@Scheduled` task, so a dead scheduler shows here too (and, with work waiting, in the dirty set's age, whose retry runs on the same scheduler). | > 3600 |
-| `aron.import.running_seconds` | How long the current import or withdrawal has held its lock (APUSRC or DAO, whichever is longer); `-1` when idle. Catches a hung import: while it holds the lock, every further delivery fails with "Concurrent apu upload is running". | > 7200 (*calibrate*) |
+| `aron.import.running_seconds` | How long the current import or withdrawal has held its lock (APUSRC or DAO, whichever is longer); `-1` when idle. Catches a hung import: while it holds the lock, every further delivery fails with "Concurrent apu upload is running". | > 21600 (*calibrate*) |
 | `aron.import.failing_age_seconds` | Seconds since the current failure streak of imports began; `-1` when the last import succeeded. A single bad package followed by good ones does not alert; deliveries that keep failing do. A failed index synchronization is not a failed import: it shows in the dirty set's age. | > 3600 |
 | `disk.free_bytes` | Micrometer `disk_free_bytes`: the filesystem of the working directory, which holds `./data` (tiles, files, Lucene) in the default layout. | < 10 GiB |
 | `jvm.memory.usage_after_gc` | Micrometer `jvm_memory_usage_after_gc{area=heap,pool=long-lived}`. | > 0.9 |
@@ -227,6 +227,14 @@ sampler.
   management port follows from the default server port and ignores the
   context path, these become product defaults instead of per-host settings;
   only an instance with non-default ports overrides them in `aron-env`.
+  `HEALTH_WAIT_RETRIES=120` (10 min): readiness includes the search
+  bootstrap, which a configuration change turns into a full reindex.
+- Snapshots: a snapshot deploy stages `aron.jar` alone, so the snapshot job
+  publishes `csc-metrics.json` beside it and the profile's deploy hook
+  (`aron-check-config.sh`) downloads it into the staged release on
+  `--snapshot` - CAM's way. Elza carries a hand-written `CSC_METRICS_MAP` in
+  its profile instead, which a snapshot needs no file for but which has to be
+  kept in step with the shipped profile by hand.
 - `jq` becomes a host prerequisite.
 
 **CSC**: upload the profile to the ARON product ("Import profile") whenever it
@@ -234,14 +242,10 @@ changes.
 
 ## 8. Still open
 
-1. **Snapshot installs** receive only `aron.jar`, so `current/csc-metrics.json`
-   is missing there. Options: the profile's deploy hook extracts it from the
-   jar; the snapshot job publishes it beside the jar; or `product-defaults.sh`
-   carries a `CSC_METRICS_MAP` (PEvA's way, but then defined twice).
-2. **Thresholds**: 2 h for a running import and 1 h for the dirty set are
-   guesses, shipped as `monitored: true` with those levels. Calibrate them
-   against the largest real Elza delivery on the test instance before the
-   profile is imported into CSC.
+- **Thresholds**: there is no data on how long a real delivery takes, so a
+  running import alerts after a deliberately long 6 h, and the dirty set's age
+  after the same 6 h (its age includes the import, §6). Shorten both once
+  real deliveries have been measured.
 
 ## 9. Found on the way (separate issues, not part of this change)
 
