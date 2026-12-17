@@ -37,10 +37,10 @@ import org.springframework.data.elasticsearch.core.query.IndexQuery.OpType;
 import org.springframework.stereotype.Component;
 
 import co.elastic.clients.elasticsearch._types.aggregations.Aggregation;
-import com.google.common.collect.Iterables;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
+import cz.aron.commons.Batches;
 import cz.aron.domain.DataType;
 import cz.aron.domain.types.TypesHolder;
 import cz.aron.domain.types.dto.ItemType;
@@ -236,7 +236,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	public void deleteApus(Collection<String> uuids) {
 		// the ids query is a terms lookup on _id, capped by index.max_terms_count (65 536 by
 		// default) - chunking below keeps any caller safe, whatever batch size it chooses
-		for (var chunk : Iterables.partition(uuids, 10_000)) {
+		for (var chunk : Batches.of(uuids, 10_000)) {
 			var deleteQuery = DeleteQuery
 					.builder(NativeQuery.builder().withQuery(Query.of(q -> q.ids(i -> i.values(chunk)))).build())
 					.build();

@@ -19,8 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.google.common.net.UrlEscapers;
-
 import cz.aron.api.v1.DaoApi;
 import cz.aron.commons.HttpUtils;
 import cz.aron.domain.DigitalObjectFile;
@@ -111,12 +109,10 @@ public class DaoFileController implements DaoApi {
 			}
 		}
 		String name = file.getName() != null ? file.getName() : path.getFileName().toString();
-		String disposition = (download ? "attachment" : "inline")
-				+ "; filename=\"" + name.replace("\"", "") + "\""
-				+ "; filename*=UTF-8''" + UrlEscapers.urlFragmentEscaper().escape(name);
 		return ResponseEntity.ok()
 				.cacheControl(CACHE_CONTROL)
-				.header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+				.header(HttpHeaders.CONTENT_DISPOSITION,
+						HttpUtils.contentDisposition(download ? "attachment" : "inline", name))
 				.contentType(contentType);
 	}
 

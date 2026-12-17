@@ -16,8 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.google.common.collect.Iterables;
-
+import cz.aron.commons.Batches;
 import cz.aron.domain.QueuedApu;
 import cz.aron.repository.ApuEntityRepository;
 import cz.aron.repository.QueuedApuRepository;
@@ -77,7 +76,7 @@ public class ApuRequestQueue {
 		}
 		LocalDateTime now = databaseTime();
 		List<QueuedApu> requests = new ArrayList<>();
-		for (List<UUID> part : Iterables.partition(new HashSet<>(apuIds), 1000)) {
+		for (List<UUID> part : Batches.of(new HashSet<>(apuIds), 1000)) {
 			var known = new HashSet<>(apuEntityRepository.findExistingUuids(part));
 			known.addAll(queuedApuRepository.findApuIds(part));
 			for (UUID apuId : part) {

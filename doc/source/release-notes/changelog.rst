@@ -95,6 +95,13 @@ Unreleased
   Tomcat, Hibernate, Jackson and the PostgreSQL driver released up to June
   2026. Apache Commons Lang moved to 3.22.0 (CVE-2025-48924). Nothing to
   configure.
+- Fixed: file downloads - the ``Content-Disposition`` header that names a
+  downloaded file was malformed when the name contained a semicolon, a comma,
+  an equals sign or parentheses, which its ``filename*`` left unencoded. It is
+  now valid for any name, and its plain ``filename`` carries an ASCII form of
+  the name for clients that read only that one. The portal also no longer
+  contains the Guava library, which vulnerability scanners flagged
+  (CVE-2023-2976, CVE-2020-8908). Nothing to configure.
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

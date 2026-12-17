@@ -19,13 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.esotericsoftware.kryo.Kryo;
-import com.google.common.collect.Iterables;
 
 import cz.aron.api.rest.model.ApuEntityTreeViewDto;
 import cz.aron.api.rest.model.ApuEntityView;
 import cz.aron.api.rest.model.ApuPart;
 import cz.aron.api.rest.model.ApuPartItem;
 import cz.aron.api.rest.model.StructuredResult;
+import cz.aron.commons.Batches;
 import cz.aron.commons.HttpUtils;
 import cz.aron.domain.ApuEntity;
 import cz.aron.domain.DataType;
@@ -62,7 +62,7 @@ public class ApuService {
 
 	private List<IdLabelDto> mapNames(Collection<UUID> ids) {
 		var ret = new ArrayList<IdLabelDto>(ids.size());
-		Iterables.partition(ids, 1000).forEach(partition -> ret.addAll(apuEntityRepository.listByUuids(partition)));
+		Batches.of(ids, 1000).forEach(partition -> ret.addAll(apuEntityRepository.listByUuids(partition)));
 		return ret;
 	}
 
@@ -112,7 +112,7 @@ public class ApuService {
 			return results;
 		}
 		return KryoSerializer.doWithKryo(kryo -> {
-			Iterables.partition(uuids, 1000).forEach(partition -> {
+			Batches.of(uuids, 1000).forEach(partition -> {
 				for (var dto : apuEntityRepository.findAllResultsByUuidIn(partition)) {
 					results.put(dto.uuid().toString(), StructuredResultSerializer.deserialize(kryo, dto.result()));
 				}

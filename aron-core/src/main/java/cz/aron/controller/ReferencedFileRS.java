@@ -20,8 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.google.common.net.UrlEscapers;
-
+import cz.aron.commons.HttpUtils;
 import cz.aron.domain.DigitalObjectFile;
 import cz.aron.repository.DaoFileRepository;
 import cz.aron.service.ReferencedFileResolver;
@@ -79,12 +78,10 @@ public class ReferencedFileRS {
         InputStream stream = newInputStream(path, StandardOpenOption.READ);
         long size = size(path);
 
-        String fileName = "filename=\"" + path.getFileName().toString() + "\"";
-        String fileNameAsterisk = "filename*=UTF-8''" + UrlEscapers.urlFragmentEscaper().escape(path.getFileName().toString());
-
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "public, max-age=604800")
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; " + fileName + "; " + fileNameAsterisk)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        HttpUtils.contentDisposition("attachment", path.getFileName().toString()))
                 .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(size))
                 .contentType(MediaType.parseMediaType(digitalObjectFile.getContentType()))
                 .body(new InputStreamResource(stream));

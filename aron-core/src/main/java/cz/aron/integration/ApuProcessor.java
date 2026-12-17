@@ -20,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.esotericsoftware.kryo.Kryo;
-import com.google.common.collect.Iterables;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -37,6 +36,7 @@ import cz.aron.apux._2020.Part;
 import cz.aron.api.rest.model.ApuPart;
 import cz.aron.api.rest.model.ApuPartItem;
 import cz.aron.api.rest.model.StructuredResult;
+import cz.aron.commons.Batches;
 import cz.aron.domain.ApuAttachment;
 import cz.aron.domain.ApuEntity;
 import cz.aron.domain.DataType;
@@ -550,7 +550,7 @@ public class ApuProcessor {
 			return;
 		}
 		int flagged = 0;
-		for (var targets : Iterables.partition(changed, 1000)) {
+		for (var targets : Batches.of(changed, 1000)) {
 			flagged += indexDirtyRepository.markDirtyReferrers(targets);
 		}
 		log.debug("{} records changed their label, {} referrers marked dirty", changed.size(), flagged);

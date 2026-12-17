@@ -95,7 +95,6 @@
 		     drop it with the move to Boot 4, whose BOM manages a fixed version. -->
 		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<swagger-annotations.version>2.2.56</swagger-annotations.version>
-		<guava.version>31.1-jre</guava.version>
 		<kryo.version>5.6.2</kryo.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<!-- Internal artifact; resolves from the LightComp Maven repository
@@ -139,11 +138,6 @@
 				<version>${cxf.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
-			</dependency>
-			<dependency>
-				<groupId>com.google.guava</groupId>
-				<artifactId>guava</artifactId>
-				<version>${guava.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.esotericsoftware</groupId>

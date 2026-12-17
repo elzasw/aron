@@ -10,8 +10,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
-import com.google.common.collect.Iterables;
-
+import cz.aron.commons.Batches;
 import cz.aron.domain.types.TypesHolder;
 import cz.aron.repository.ApuEntityRepository;
 import cz.aron.repository.RelationRepository;
@@ -131,7 +130,7 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 			if (ids.isEmpty()) {
 				reindexed = true;
 			} else {
-				Iterables.partition(ids, 1000).forEach(indexSynchronizer::reindexBatch);
+				Batches.of(ids, 1000).forEach(indexSynchronizer::reindexBatch);
 				after = ids.getLast();
 			}
 		} while (!reindexed);
@@ -144,7 +143,7 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 			if (ids.isEmpty()) {
 				reindexed = true;
 			} else {
-				Iterables.partition(ids, 1000).forEach(partition -> {
+				Batches.of(ids, 1000).forEach(partition -> {
 					var rels = relationRepository.findAllById(partition);
 					if (!rels.isEmpty()) {
 						indexingService.indexRels(rels);

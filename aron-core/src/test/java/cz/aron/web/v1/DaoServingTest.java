@@ -18,6 +18,7 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ContentDisposition;
 
 import cz.aron.AbstractTest;
 import cz.aron.ft.handling.TransferType;
@@ -141,10 +142,10 @@ class DaoServingTest extends AbstractTest {
 		assertThat(response.statusCode()).isEqualTo(200);
 		assertThat(response.body()).isEqualTo(png());
 		assertThat(contentType(response)).startsWith("image/png");
-		assertThat(response.headers().firstValue("Content-Disposition").orElse("")).startsWith("inline");
+		assertThat(disposition(response).isInline()).isTrue();
 
 		var download = getBytes("/api/v1/daofile/" + PUBLISHED_STORED + "?download=true");
-		assertThat(download.headers().firstValue("Content-Disposition").orElse("")).startsWith("attachment");
+		assertThat(disposition(download).isAttachment()).isTrue();
 	}
 
 	@Test
@@ -169,6 +170,8 @@ class DaoServingTest extends AbstractTest {
 		var allowed = getBytes("/api/v1/daofile/" + PUBLISHED_REFERENCED);
 		assertThat(allowed.statusCode()).isEqualTo(200);
 		assertThat(allowed.body()).isEqualTo(png());
+		// named as the source system names it, not as the file on disk
+		assertThat(disposition(allowed).getFilename()).isEqualTo("page-2.png");
 
 		// the file exists and the DB names it, but it is outside files.referenced-dirs
 		assertThat(Files.exists(outsideFile)).isTrue();
@@ -265,6 +268,11 @@ class DaoServingTest extends AbstractTest {
 
 	private static FileInfo file(java.util.List<FileInfo> files, String id) {
 		return files.stream().filter(file -> id.equals(file.getId())).findFirst().orElseThrow();
+	}
+
+	/** The response's {@code Content-Disposition}, parsed - which fails when the header is malformed. */
+	private static ContentDisposition disposition(java.net.http.HttpResponse<?> response) {
+		return ContentDisposition.parse(response.headers().firstValue("Content-Disposition").orElseThrow());
 	}
 
 	/** A real 1x1 PNG, generated rather than committed. */
