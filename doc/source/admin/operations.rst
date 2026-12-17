@@ -29,7 +29,9 @@ the import fills the **dirty set** (table ``index_dirty``) with the identifiers
 of every record whose document must be re-derived; right after the import — and,
 should the application stop in between, at the next start — the set is worked
 off: a record that exists is (re)indexed, a record that is gone has its document
-deleted. A log line ``Search index synchronized: …`` reports each run.
+deleted. A log line ``Search index synchronized: …`` reports each run that had
+work. A withdrawal of published data is followed by a run too; an import of
+digital objects alone is not.
 
 Because the start works off the whole set, inserting rows by hand is the
 supported way to re-index selected records without a full rebuild — for
@@ -38,7 +40,8 @@ example after correcting data directly in the database::
    INSERT INTO index_dirty(apu_uuid, requested_at)
    SELECT uuid, now() FROM apu WHERE apu_source_id = 42;
 
-The records are written to the index at the next start (or the next import).
+The records are written to the index at the next start, or after the next
+import of records or withdrawal.
 An orphaned search document — one no database record backs — is removed the
 same way: insert its uuid.
 
@@ -99,16 +102,30 @@ Monitoring
 Spring Boot Actuator is available under ``/actuator`` (outside the ``/api``
 namespace):
 
-- ``/actuator/health`` — liveness/readiness, suitable for probes;
-- further endpoints (metrics, info) according to the actuator configuration
-  in ``application.yml``.
+- ``/actuator/health`` — ``UP`` or ``DOWN``, suitable for probes. It is the
+  only endpoint exposed by default; others (metrics, info) are exposed with
+  Spring's ``management.endpoints.web.exposure.include``.
+
+On the embedded engine (``search.engine: lucene``) no Elasticsearch is
+connected, and its health check would report the whole application ``DOWN``.
+Such a deployment sets, as the shipped ``application.yml.template`` shows:
+
+.. code-block:: yaml
+
+   management:
+     health:
+       elasticsearch:
+         enabled: false
 
 Why a request failed
 ====================
 
-When a request fails, the portal answers with a status and, in the log, the
-reason: which record was not found, which filter the section does not have,
-which piece of a description a citation could not be built from. The reason is
+When a request fails, the portal answers with a status and a reason: which
+record was not found, which filter the section does not have, which piece of a
+description a citation could not be built from. Only the citation failures are
+written to the log by default; to log the reasons of the other refused
+requests (``404``, ``400``) too, set Spring's
+``spring.mvc.log-resolved-exception: true``. The reason is
 **not** in the response body by default: Spring's
 ``server.error.include-message`` is ``never``, so a client sees only
 

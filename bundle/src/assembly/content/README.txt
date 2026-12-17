@@ -17,8 +17,11 @@ Contents of this bundle
                         searchConfig.yaml         search facets
                         pageTemplate.yaml         portal name, menu, footer
                         resultLayout.yaml         structured search results
-                        news.yaml, favoriteQueries.yaml
-                        images/results/           record and field icons
+                        citation.yaml             citation forms (+ citation.groovy)
+                        order.yaml                orders (+ order-item-info.groovy)
+                        *_localization.yaml       translations of configured texts
+                        news.yaml, favoriteQueries.yaml   old interface only
+                        images/                   record icons, home-page pictures
                         logo.svg, topImage.png    PLACEHOLDER branding
   README.txt            this file
   LICENSE               license terms

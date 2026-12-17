@@ -28,9 +28,9 @@ A new reader interface
 ======================
 
 The web interface is rewritten. It is **responsive** — on a narrow screen the
-search page stacks its sidebar, the header's sections, language and basket
-move to a bar at the bottom, within the thumb's reach, and the record page
-shows one view at a time — and
+header's sections, language and basket move to a bar at the bottom, within
+the thumb's reach, the search filters and the description tree open as
+sidebars, and the record page shows one view at a time — and
 built to be **accessible** (keyboard operation, ARIA labeling, WCAG 2.1 AA as
 the target), because the public-sector bodies that deploy the portal are legally
 required to publish an accessible site. What the reader sees:
@@ -38,26 +38,32 @@ required to publish an accessible site. What the reader sees:
 - **A configurable home page**: the search box plus groups of tiles that lead
   into a section's search or to an external page, and a footer band of prose
   and links, all typed configuration in ``pageTemplate.yaml``. No raw HTML is
-  configured anywhere.
+  configured anywhere. The search box can be limited to one section of the
+  menu.
 - **A record page** with the archival description as a resizable tree pane, the
   record's description beside it under the names of its fund and institution
   and, when the record has digitized material, the **scan shown immediately**
   in an embedded deep-zoom viewer; further pages and files stay one click
   away. Panes fold away when not needed; on a phone the description and the
-  scan are views of their own, with the tree a sidebar over them. The viewer also has a page of its own
-  for deep links and the browser's full-screen mode.
+  scan are views of their own, with the tree a sidebar over them. The viewer
+  also has a page of its own for deep links and the browser's full-screen
+  mode, and shows the deployment's attribution of the digitized material.
 - **Search** with a dual-thumb dating slider, checkbox facets with optional
-  explanations, an **advanced search** dialog that offers a section's whole
-  facet list as a draft and counts the results before it is applied, and
-  **find related**, which lists every record that references the one on
-  screen.
+  explanations, the applied filters listed above the results, an **advanced
+  search** dialog that offers a section's whole facet list as a draft and
+  counts the results before it is applied, and **find related**, which lists
+  every record that references the one on screen.
 - **Citations** of a record in the form the deployment's archivists agreed on,
   copied verbatim to the clipboard.
+- **Orders** of archival records, as in the old portal: the reader collects
+  records in a basket and sends one order per archive and reading room to
+  the deployment's
+  order service.
 - **Czech and English** interfaces. The reader's language is remembered; a
   deployment sets the default and which languages are offered.
 
 See :doc:`../admin/configuration` for the page template, the home page, the
-citation forms and the structured search results.
+citation forms, the orders and the structured search results.
 
 Search
 ======
@@ -70,9 +76,10 @@ Elasticsearch index uses **built-in analyzers only**; no analysis plugin has to
 be installed on the server.
 
 Results are **ranked by relevance** with field weights a deployment can tune,
-or ordered by name or by dating. A query matches all its words, supports quoted
-phrases and a trailing ``*``, matches Czech inflected forms and ignores
-diacritics. Facets can depend on another facet's selection, order their leading
+or ordered by name or by dating; without a query a section lists its records
+in the order the deployment sets, the oldest first by default. A query matches
+all its words, supports quoted phrases, finds partially typed words without
+any wildcard, matches Czech inflected forms and ignores diacritics. Facets can depend on another facet's selection, order their leading
 values by the deployment's choice and carry a tooltip per value. The general
 search across all record types has built-in facets for the record type, the
 dating and the related records.
@@ -110,9 +117,10 @@ existing links and clients keep working; it is frozen and receives fixes only.
 Configuration
 =============
 
-The configuration files of the old portal keep their names and their content:
-``application.yml``, the display model ``types.yaml``, the facets
-``searchConfig.yaml``, ``pageTemplate.yaml``. What is new:
+The configuration files of the old portal keep their names and most of their
+content: ``application.yml``, the display model ``types.yaml``, the facets
+``searchConfig.yaml``, ``pageTemplate.yaml``; the keys a deployment has to
+change are listed in :ref:`upgrading-from-old-portal`. What is new:
 
 - **Translations live in sibling files**: ``types_localization.yaml``,
   ``searchConfig_localization.yaml`` and the like translate the configured
@@ -125,6 +133,13 @@ The configuration files of the old portal keep their names and their content:
   in ``resultLayout.yaml``.
 - **Citation forms** are configured in ``citation.yaml``, several per
   deployment, each with the record types it covers and its own script.
+- **Orders** are configured in ``order.yaml``: which records can be ordered
+  and the script that describes an ordered record to the order service. The
+  old portal's ``showOrders``, ``orderItemTypes`` and ``orderRules`` move
+  there.
+- **The attribution of digitized material** — a dedication and license
+  statements matched by the object's license — is configured in
+  ``daoFooter.yaml`` and shown over the scan.
 - **Mistakes fail the startup**: an unknown key, a facet condition the portal
   cannot read, a home-page tile that leads to a search the portal would reject,
   an image that cannot be served. The error names the file and the value, so a

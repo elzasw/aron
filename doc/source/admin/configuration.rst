@@ -38,27 +38,36 @@ application.yml
    * - ``webResources.pageTemplate``
      - Portal name, localizations and optional menu definition
        (``pageTemplate.yaml``).
-   * - ``webResources.news``
-     - News shown on the portal home page (``news.yaml``).
-   * - ``webResources.favoriteQueries``
-     - Preconfigured favourite queries (``favoriteQueries.yaml``).
+   * - ``webResources.news``, ``webResources.favoriteQueries``,
+       ``webResources.topImage``
+     - News (``news.yaml``), favourite queries (``favoriteQueries.yaml``) and
+       the home page's top image of the **old** portal's interface, served
+       through the old API only; the new interface shows none of them. The
+       keys are still required: without them the application does not start.
    * - ``webResources.facets``
      - Facet — and search relevance — configuration
        (``searchConfig.yaml``, see :doc:`search`).
-   * - ``webResources.logo`` / ``webResources.topImage``
-     - Branding images served to the UI.
+   * - ``webResources.logo``
+     - The logo in the portal's header.
    * - ``webResources.resultLayout``
      - Optional layout of the structured search results
        (``resultLayout.yaml``, see below). Unset = the built-in defaults.
    * - ``webResources.citation``
      - Optional citation forms and their scripts (``citation.yaml``, see
        below). Unset = the portal offers no citations.
+   * - ``webResources.order``
+     - Optional orders of archival records (``order.yaml``, see
+       :ref:`orders`). Unset = the portal offers no orders.
    * - ``webResources.images``
      - Optional directory of the images the portal serves by name: the record
        and field icons of the structured results, the pictures of the home
        page's tiles, and thumbnails delivered by name. Several directories may
        be listed, separated by commas — a name is looked up in the order given,
-       the first hit wins. Only plain file names are served, never paths.
+       the first hit wins. Only plain file names are served, never paths: a
+       name may contain the letters ``A``–``Z`` and ``a``–``z``, digits,
+       ``.``, ``_`` and ``-``, at most 128 characters. A home-page or footer
+       image named otherwise stops the startup; a result icon named
+       otherwise is simply not shown.
    * - ``search.structured-results``
      - ``AUTO`` (default) attaches the structured presentation to every record
        that has one; ``OFF`` disables the feature for the whole deployment.
@@ -68,11 +77,17 @@ application.yml
        publishes it, which is what a test server or a support case wants.
    * - ``server.error.include-message``
      - ``never`` (Spring's default) keeps the reason of a failed request out
-       of the response body; the portal writes it to the log. ``always``
+       of the response body; see :doc:`operations` for which reasons are
+       logged. ``always``
        sends it as ``message`` — the wanted behaviour on a test server, not
        on a public portal (see :doc:`operations`).
    * - ``help-url``
-     - External help link shown in the default menu.
+     - Required. The help page: the target of the default menu's HELP item
+       and of a configured HELP item without its own ``url``.
+   * - ``management.health.elasticsearch.enabled``
+     - ``false`` on the embedded engine (``search.engine: lucene``);
+       otherwise ``/actuator/health`` reports ``DOWN`` (see
+       :doc:`operations`).
    * - ``import.input-dir``
      - Optional input-directory import — a file-based alternative to the
        Transfagent upload (see :doc:`operations`). Unset = off.
@@ -82,8 +97,9 @@ application.yml
    * - ``tile.folder``, ``tile.format``
      - Deep-zoom tile storage for large images: Transfagent generates the tile
        pyramids, the portal unpacks them here on import and serves them at
-       ``/api/v1/daofile/{id}/tiles/…``. The format must match what Transfagent
-       delivers (``jpg`` by default on both sides).
+       ``/api/v1/daofile/{id}/tiles/…``. Both keys are required; the format
+       must match what Transfagent delivers (the shipped template sets
+       ``jpg``).
    * - ``webResources.daoFooter``
      - Optional attribution of digital objects, shown as an overlay in the
        viewer: a standing dedication line and license statements matched by the
@@ -93,7 +109,8 @@ application.yml
        never reaches a page — and every text may carry per-language variants.
        A license entry may name an ``image`` (a file of
        ``webResources.images``) shown as its mark. Everything the file can get
-       wrong fails the startup. Without the key no attribution is shown.
+       wrong fails the startup. Without the key no attribution is shown; the
+       bundle ships no such file, see `Attribution of digital objects`_.
    * - ``files.referenced-dirs``
      - Directories the portal may serve *referenced* digital-object files from
        (files delivered as a path on a local/shared disk instead of being
@@ -123,15 +140,20 @@ types.yaml
 
 The display and indexing model of description items ("item types"). For each
 item type it defines the data type (``STRING``, ``ENUM``, ``APU_REF``,
-``INTEGER``, ``UNITDATE``, ``LINK``, …), the Czech display label and the
-indexing flags:
+``INTEGER``, ``UNITDATE``, ``LINK``, ``JSON``, …), the Czech display label and
+the indexing flags:
 
 - ``indexed`` — whether the item is written to the search index at all;
 - ``fulltext`` — whether the item's value participates in the general
   fulltext search (default: yes; see :doc:`search`);
 - ``nameVariant`` — marks the item as a variant name form of the record
   (the other names of an access point); its values rank just below the
-  primary name (default: no; see :doc:`search`).
+  primary name (default: no; see :doc:`search`);
+- ``indexFolding``, ``caseInsensitive`` — Elasticsearch only, kept from the
+  old portal: ``indexFolding: false`` indexes a ``STRING`` item as one
+  untokenized value, matched case-sensitively unless ``caseInsensitive:
+  true``. The default (folded) splits the value into words and ignores case
+  and diacritics. The embedded engine ignores both flags.
 
 .. note::
 
@@ -140,12 +162,20 @@ indexing flags:
    names and descriptions they are content, so their language is the language
    the source system recorded them in.
 
+A ``JSON`` item is shown on the record page as a **table** when its value is
+the table structure Transfagent produces — the evidence units of a fund, in the
+shipped model ``EVIDENCE_UNIT`` — and as its plain text otherwise.
+
 .. important::
 
-   ``types.yaml`` describes **what the search index contains**. Any change to
-   its indexed fields is detected at startup and triggers an automatic
-   rebuild and reindex (see :doc:`operations`). Weight tuning does *not*
-   belong here — see the ``relevance`` section of ``searchConfig.yaml``.
+   ``types.yaml`` describes **what the search index contains**. A change of
+   the indexed item types — added, removed, their data type, ``indexed``,
+   ``fulltext`` or ``nameVariant`` — is detected at startup and triggers an
+   automatic rebuild and reindex (see :doc:`operations`). A change of
+   ``indexFolding`` or ``caseInsensitive`` is **not** detected: after one,
+   delete the Elasticsearch index ``apu`` and restart, which creates it anew
+   and reindexes every record. Weight tuning does *not* belong here — see the
+   ``relevance`` section of ``searchConfig.yaml``.
 
 Translating configured text
 ===========================
@@ -171,10 +201,16 @@ exactly as before.
        :doc:`search`).
    * - ``pageTemplate_localization.yaml``
      - Portal name (``pageTemplate.yaml``).
+   * - ``resultLayout_localization.yaml``
+     - ``prefix`` and ``label`` of the structured search results
+       (``resultLayout.yaml``, see `Structured search results`_).
+   * - ``citation_localization.yaml``
+     - Names of the citation forms (``citation.yaml``, see `Citations`_).
 
-The one exception is **footer links**, whose labels are written inline in
-``pageTemplate.yaml`` (``label: {cs: …, en: …}``): a link is identified by its
-URL rather than by a code, so there is no stable key a sibling file could use.
+Text that has no code to key on is written **inline** instead, as one string
+or a mapping of language to text (``label: {cs: …, en: …}``): the footer
+links, which are identified by their URL, the home page's groups, tiles and
+footer band, and the attribution of digital objects.
 
 types_localization.yaml
 -----------------------
@@ -193,6 +229,16 @@ Translations of the display labels in ``types.yaml``.
 Codes are written in the underscore form used in ``types.yaml``. The language
 keys should match the ``localizations`` declared in ``pageTemplate.yaml`` —
 those are the languages clients may ask for.
+
+The same file may also carry ``viewOrders``, kept from the old portal: the
+order of the items on a record's page, as a number per item type, lower
+first. Item types it does not list follow in the order of ``types.yaml``.
+
+.. code-block:: yaml
+
+   viewOrders:
+     TITLE_MAIN: 1
+     UNIT_DATE: 2
 
 searchConfig_localization.yaml
 ------------------------------
@@ -242,13 +288,14 @@ month names and date order are correct in any language without configuration.
 
 The words around them — how a century reads, the interval separator — are not
 in CLDR and ship as resource bundles in the application
-(``cz/aron/web/v1/unitdate*.properties``): Czech as the base, plus one file per
-further language. Supporting a new language therefore means adding one
+(``cz/aron/web/v1/unitdate*.properties``): English as the base, plus one file
+per further language (Czech ships). Supporting a new language therefore means adding one
 properties file, not writing date patterns.
 
-Alongside the rendered string, the API also carries the dating in machine form
-(``dating``: bounds, granularity, estimate flags) — for semantic markup and for
-consumers that process datings rather than display them.
+Alongside the rendered string (``value``), the API also carries the dating in
+machine form (``from``/``to``, ``fromPrecision``/``toPrecision``,
+``fromEstimated``/``toEstimated``) — for semantic markup and for consumers that
+process datings rather than display them.
 
 searchConfig.yaml
 =================
@@ -274,6 +321,10 @@ used (funds, archival description, entities + help from ``help-url``).
 Clients never receive raw server configuration files — the UI reads a typed
 ``/api/v1/ui/config`` endpoint.
 
+The menu also decides what the home page's search box can be limited to: under
+the box, a button for each of the menu's sections that search one record type
+(archives, fonds, finding aids, archival records, access points).
+
 .. code-block:: yaml
 
    name: Archiv online
@@ -292,8 +343,10 @@ of the description items follow only if ``types_localization.yaml`` translates
 them; untranslated ones fall back to the ``types.yaml`` names.
 
 ``primaryColor`` gives the portal its own colour in two shades, ``dark`` and
-``main`` (any CSS colour); without it the default palette applies, which
-matches the old portal. The dark shade carries the header and the record
+``main``, each a colour name, a hex code or an ``rgb()``, ``rgba()``,
+``hsl()`` or ``hsla()`` value; anything else, or one shade without the other,
+stops the startup. Without it the default palette applies, which matches the
+old portal. The dark shade carries the header and the record
 selected in the description tree, the main one the active menu item and the
 ground under a record's icon in the results; links, buttons, highlights and
 focus rings take shades of ``main``. The portal puts white text on both, so
@@ -305,6 +358,28 @@ responsibilities" in ``doc/accessibility.md``.
    primaryColor:
      dark: hsl(272, 14%, 21%)
      main: hsl(272, 14%, 31%)
+
+Footer links
+------------
+
+``footer.links`` lists the pages a deployment publishes on every page of the
+portal: the accessibility statement above all, privacy, terms of use,
+contacts. A link has a ``url`` and either a well-known ``code`` —
+``ACCESSIBILITY``, ``PRIVACY``, ``TERMS`` or ``CONTACT``, labelled by the
+portal itself in the reader's language — or its own ``label``. An optional
+``image: {name: …}`` (a file of ``webResources.images``) adds a mark beside
+the label. An unknown key or code stops the startup. Without the block the
+footer carries no links, which suits a portal embedded in a site that renders
+its own footer.
+
+.. code-block:: yaml
+
+   footer:
+     links:
+       - code: ACCESSIBILITY
+         url: https://example.org/pristupnost
+       - url: https://example.org/kontakt
+         label: { cs: Kontakt, en: Contact }
 
 Home page
 =========
@@ -372,7 +447,8 @@ the two files cannot disagree:
 - ``ENUM`` / ``MULTI_REF`` facet — ``values: [...]``
 - ``FULLTEXT`` facet — ``q: text``
 - ``UNITDATE`` facet — ``from:`` and/or ``to:`` (a year, a date, or a full
-  timestamp)
+  timestamp). Quote a date or a timestamp (``from: "1850-05-01"``): YAML reads
+  an unquoted one as a date of its own, and the tile's search then fails.
 
 ``image`` names a file of ``webResources.images`` (see above);
 ``positionX``/``positionY`` move the crop of a picture whose subject is not in
@@ -382,9 +458,11 @@ A ``GRID`` tile with no picture keeps the portal's primary colour.
 
 The **startup fails** on a mistake rather than serving a tile that cannot work:
 an unknown facet for that section, a filter whose shape does not fit the
-facet's type, ``apuType: COLLECTION`` (the one record type with no section of
-its own), a span outside 1–2, an image that is not a readable file, an unknown
-key. Filter *values* cannot be checked — they are data, so a tile may
+facet's type, a filter on a facet that waits for another facet's selection
+(see :doc:`search`) when the tile does not select that value too, ``apuType:
+COLLECTION`` (the one record type with no section of its own), a span outside
+1–2, an image that is not a readable file, a group without a label or without
+tiles, a tile without a label, an unknown key. Filter *values* cannot be checked — they are data, so a tile may
 legitimately find nothing in a given deployment.
 
 Footer band
@@ -524,7 +602,8 @@ A reader can collect archival records into a **basket** and send an order to
 the archive that keeps them: the record page offers "Order", the header shows
 the basket with the number of records, and from the basket one order is sent
 per archive (and per reading room, where the deployment distinguishes them)
-through a form asking for the reader's name, e-mail and an optional message.
+through a form asking for the reader's name, e-mail, phone number, a subject,
+the reservation date and a message.
 The basket lives in the reader's browser; the portal stores nothing.
 
 Two things take part besides the portal's own pages:
@@ -557,7 +636,6 @@ Two things take part besides the portal's own pages:
 
    script: order-item-info.groovy   # resolved next to this file
    apuTypes: [ARCH_DESC]            # record types that can be ordered
-   itemTypes: [STORAGE]             # optional
    rules:                           # optional
      - exists: [STORAGE]
        notExists: [DIGITAL]
@@ -574,7 +652,9 @@ the items of its ``exists`` and **none** of its ``notExists`` (either key may
 be left out, not both); the rules are alternatives, so one satisfied rule is
 enough. The example offers "Order" on records that have a storage unit and no
 digital copy. Every entry of ``itemTypes`` counts as one more rule of its own,
-so the two keys can be combined.
+so combining the two keys **widens** the selection: with ``itemTypes:
+[STORAGE]`` added, the example would offer every record with a storage unit,
+digitized or not.
 
 An item marked invisible counts, as present and as absent alike: invisible
 means "not displayed", not "absent". Without both keys every record of the
@@ -624,8 +704,9 @@ receives it unchanged:
    ])
    objectMapper.writeValueAsString([error: "Fund part not exist"])
 
-``archivalie.cisloNad`` and the institution's ``name`` and ``code`` are
-required - the reading room finds the material by the number and the order
+``archivalie.cisloNad`` (a number, not a string) and the institution's
+``name`` and ``code`` (strings) are required; without them the record cannot
+be ordered - the reading room finds the material by the number and the order
 service routes the order by the code. ``archivalie.url`` is filled in by the
 portal's UI with the record's public address.
 
@@ -662,6 +743,42 @@ keeps working with two changes: an error must be returned as ``error``
 (it always was - but the old UI put such an answer into the basket, the new
 portal refuses it), and the hard-coded reading room some deployments carried
 for testing should go. The order service and its address are unchanged.
+
+Attribution of digital objects
+==============================
+
+The file named by ``webResources.daoFooter`` holds what is shown over a scan:
+a standing ``dedication`` and ``licenses`` matched by the license code the
+digital object carries, ``default`` being the fallback. The file needs at
+least one of the two; the bundle ships none, so a deployment writes its own.
+Texts follow the home page's footer band: a sentence with ``{placeholders}``
+over a map of ``links``, each text one string or one per language. A
+license's ``image`` is a plain file name of ``webResources.images``.
+
+.. code-block:: yaml
+
+   dedication:
+     text:
+       cs: "Digitalizace proběhla s podporou programu {donor}."
+       en: "Digitized with the support of the {donor} programme."
+     links:
+       donor:
+         label: NAKI
+         url: https://example.org/naki
+   licenses:
+     - code: default
+       text: { cs: "Licence: {terms}", en: "License: {terms}" }
+       links:
+         terms:
+           label: { cs: Podmínky užití, en: Terms of use }
+           url: https://example.org/podminky
+     - code: CC-BY-4.0
+       text: "{license}"
+       image: cc-by.svg
+       links:
+         license:
+           label: CC BY 4.0
+           url: https://creativecommons.org/licenses/by/4.0/
 
 Structured search results
 =========================

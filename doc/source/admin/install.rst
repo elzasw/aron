@@ -11,7 +11,7 @@ Prerequisites
 
    * - Component
      - Notes
-   * - Java 21 (JRE or JDK)
+   * - Java 21 or newer (JRE or JDK)
      - The application is a single executable jar.
    * - PostgreSQL
      - Primary data store (APUs, imported packages, import journal).
@@ -26,26 +26,30 @@ Artifact and layout
 ===================
 
 A deployment consists of one executable jar (``aron.jar``) containing the
-backend **and** the web UI, plus an external configuration directory:
+backend **and** the web UI, plus an external configuration directory. The
+release bundle ``aron-<version>.zip`` unpacks into this layout, with the
+complete default configuration of a Czech archive in ``config/``:
 
 .. code-block:: text
 
    /opt/aron/
      aron.jar
+     README.txt, LICENSE
      config/
-       application.yml        # main configuration (template ships with the sources)
-       types.yaml             # display / indexing model of description items
-       searchConfig.yaml      # facet (and search relevance) configuration
-       pageTemplate.yaml      # portal name, localization, menu
-       citation.yaml          # citation forms; citation.groovy beside it
-       order.yaml             # orders (optional); order-item-info.groovy beside it
-       news.yaml
-       favoriteQueries.yaml
-       images/                # logo, top image
+       application.yml.template   # copy to application.yml and edit
+       types.yaml                 # display / indexing model of description items
+       searchConfig.yaml          # facet (and search relevance) configuration
+       pageTemplate.yaml          # portal name, localization, menu, home page
+       resultLayout.yaml          # structured search results
+       citation.yaml              # citation forms; citation.groovy beside it
+       order.yaml                 # orders (optional); order-item-info.groovy beside it
+       *_localization.yaml        # translations of the configured texts
+       news.yaml, favoriteQueries.yaml, topImage.png   # old interface only
+       logo.svg                   # the header's logo
+       images/                    # record icons, home-page tile pictures
 
-``config/application.yml`` is resolved relative to the working directory; a
-template is provided at ``distribution/config/application.yml.template`` in the
-source tree.
+``config/application.yml`` is resolved relative to the working directory;
+create it from ``config/application.yml.template``.
 
 Running
 =======
@@ -73,9 +77,12 @@ URL layout
      - Current REST API.
    * - ``/api/aron/**``
      - Legacy REST API (kept for compatibility, frozen).
+   * - ``/api/orders/**``
+     - Not the portal's: the deployment's order service, published here by
+       the reverse proxy where the portal offers orders (see below).
    * - ``/actuator/**``
-     - Spring Boot Actuator (health, metrics). Intentionally outside the
-       ``/api`` namespace.
+     - Spring Boot Actuator (``/actuator/health``; see :doc:`operations`).
+       Intentionally outside the ``/api`` namespace.
    * - ``/cxf/**``
      - **Internal** SOAP interfaces used by Transfagent: ``/cxf/ft`` for data
        ingest (file transfer) and ``/cxf/management`` for withdrawing data it
@@ -124,6 +131,11 @@ Proxy rules for a public deployment:
   exist on the public port.
 - Decide explicitly whether ``/actuator/**`` is reachable from the outside;
   in most deployments it should be restricted to the monitoring network.
+- Where the portal offers orders (``webResources.order``, set in the shipped
+  template), publish the deployment's order service at ``/api/orders``,
+  ahead of the rule forwarding the rest of ``/api`` to the portal (see
+  :ref:`orders`). A deployment without an order service comments the key out
+  instead.
 - Limit the requests for digital objects. The portal applies no limits of its
   own, so one client downloading in bulk can crowd out the readers;
   :doc:`bulk-downloading` describes the possibilities.
@@ -135,8 +147,10 @@ Embedding in a frame
 ====================
 
 A host site that shows the portal in an ``<iframe>`` must allow it to write to
-the clipboard, otherwise the browser refuses to copy a citation:
+the clipboard, otherwise the browser refuses to copy a citation or the
+viewer's link to a scan, and to go full screen, otherwise the viewer offers no
+full-screen button:
 
 .. code-block:: html
 
-   <iframe src="https://archive.example.org/" allow="clipboard-write"></iframe>
+   <iframe src="https://archive.example.org/" allow="clipboard-write; fullscreen"></iframe>

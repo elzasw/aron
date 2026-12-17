@@ -41,9 +41,11 @@ every measure below:
 Worth knowing when choosing a measure:
 
 - Every one of these requests is answered by the application itself.
-- The responses of ``/api/v1`` are public and cacheable for seven days, carry
-  ``ETag`` and ``Last-Modified``, and a file can be fetched in parts
-  (``Range``) — an interrupted download resumes instead of starting again.
+- The responses of ``/api/v1/daofile`` are public and cacheable for seven
+  days. A file's content also carries ``ETag`` and ``Last-Modified`` and can
+  be fetched in parts (``Range``) — an interrupted download resumes instead of
+  starting again. Tiles carry neither header, and the old API's
+  ``referencedfiles`` answers no ``Range`` request.
 - A file the source system delivered as a **URL reference** is not served by
   the portal at all: the portal hands the URL to the browser and the transfer
   runs between the reader and that server (see ``files.referenced-dirs`` in

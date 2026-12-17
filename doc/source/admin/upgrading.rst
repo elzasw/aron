@@ -57,9 +57,9 @@ General procedure
 
    - Liquibase applies the schema changes of the new version before the
      application accepts requests.
-   - ``SearchIndexManager`` compares the indexed-fields configuration with the
+   - ``SearchIndexManager`` compares the indexing configuration with the
      one stored in the index. When they differ — after a **reindex** entry, or
-     after you changed ``types.yaml`` — it logs ``Search configuration changed
+     after you changed ``types.yaml`` or ``search.content-locale`` — it logs ``Search configuration changed
      … rebuilding the search schema.``, drops the schema and reindexes every
      record from the database. This runs after the application is ready, so
      the portal answers meanwhile, with incomplete search results until
@@ -107,7 +107,11 @@ migrated in place.
 **URLs.** The application no longer runs under a servlet context path. The old
 API stays at ``/api/aron/**`` unchanged, the new one is at ``/api/v1/**``, the
 web interface at the root, and the actuator moves from under ``/api/aron`` to
-``/actuator/**``. A deployment that served the portal under a subpath sets
+``/actuator/**``. **Remove** ``server.servlet.context-path: /api/aron`` from
+the ``application.yml`` you carry over: the portal adds that prefix to the old
+API itself, so keeping the setting would move it to ``/api/aron/api/aron``.
+Transfagent's ingest address changes from ``/api/aron/cxf/ft`` to
+``/cxf/ft``. A deployment that served the portal under a subpath sets
 ``server.servlet.context-path`` or has the reverse proxy send
 ``X-Forwarded-Prefix``. The proxy must not forward ``/cxf/**``, the internal
 SOAP interfaces Transfagent uses; Transfagent addresses the ingest endpoint by
@@ -127,7 +131,16 @@ successor. What they configured moves into server-side files:
      - ``pageTemplate.yaml`` — typed ``menu:``, ``footer:`` and ``homepage:``
        sections; see :doc:`configuration`
    * - ``homepage.footerCenter`` / ``footerRight`` (raw HTML)
-     - the home page's footer band: prose with named links, no markup
+     - the home page's footer band: prose with named links, no markup. The
+       old keys stop the startup; remove them from ``pageTemplate.yaml``
+   * - ``daoFooter``
+     - ``webResources.daoFooter``, a file of its own (see
+       :doc:`configuration`)
+   * - ``primaryColor``
+     - ``primaryColor:`` in ``pageTemplate.yaml``
+   * - ``helpUrl``
+     - ``help-url`` in ``application.yml``, or the ``url`` of the menu's HELP
+       item
    * - ``useStructuredResults`` + ``app/config.json``
      - ``resultLayout.yaml``; the switch is gone, a record card is shown
        whenever the record carries one
@@ -140,7 +153,8 @@ successor. What they configured moves into server-side files:
        at ``/api/orders``
        (:ref:`orders`)
    * - ``treeHorizontalScroll``
-     - no successor: the tree pane always scrolls both ways and is resizable
+     - no successor: the tree pane is resizable, and a name too long for it
+       ends in an ellipsis, with the whole name in its tooltip
 
 **Search configuration is validated at startup.** A facet condition the portal
 cannot read, the facet type ``MULTI_TYPE_REF`` and an ``orderBy`` value other
@@ -148,7 +162,8 @@ than ``FREQ`` or ``ASC`` stop the startup with a message naming the file and
 the value. The old portal accepted such entries silently and
 behaved unpredictably. Start the new version once against a test database and
 read the log before the production start. The ``intervals`` key of a facet is
-dropped, and ``MULTI_REF_EXT`` facets are served to the old API only.
+no longer accepted and stops the startup too; remove it. ``MULTI_REF_EXT``
+facets are served to the old API only.
 
 **Elasticsearch.** The index no longer needs the ICU analysis plugin; built-in
 analyzers only. The indexed-fields configuration of 2.0 differs from the old

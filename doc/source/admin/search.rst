@@ -41,7 +41,7 @@ Partial words
    fragments never span word boundaries. Ranking is unaffected by the extra
    recall: records matching the words exactly rank above word-start matches,
    which rank above mid-word matches. There are no query operators besides
-   quotes — an asterisk is a literal character with no meaning. (Substring
+   quotes — an asterisk is ignored. (Substring
    matching is served by trigram companion fields; it costs index size, not
    query time.)
 
@@ -131,7 +131,8 @@ Result ordering
        alphabet (``č`` after ``c``, ``ch`` after ``h``); records without a
        name come last. Every visitor sees the same order, whatever language
        their browser asks for: the order is a property of the catalogue, not
-       of the reader.
+       of the reader. Names longer than 200 characters are ordered by their
+       first 200.
    * - dating (ascending, descending)
      - By the earliest (ascending) or latest (descending) dating of the
        record; records without any dating always come last. Ascending is the
@@ -169,8 +170,9 @@ to weakest:
 4. the name contains all query words,
 5. a **variant name form** matches the same way (the other names of an
    access point — Praha/Prague; item types marked ``nameVariant: true`` in
-   ``types.yaml``) — the whole ladder repeats one level lower, a preferred
-   name counting roughly five times a variant,
+   ``types.yaml``) — the whole ladder repeats at about a fifth of the
+   weight, so an exact variant match still outranks a preferred name that
+   merely contains the words,
 6. labels of referenced records (originators, places, …),
 7. the description,
 8. any other indexed item.
@@ -223,6 +225,45 @@ no longer made, and leaving it applied would narrow the results for a reason
 nothing on the page explains. A home-page tile filtering such a facet must
 therefore select the value itself, or the startup fails: the tile would
 otherwise arrive at a search that discards its filter.
+
+Where a facet is shown
+======================
+
+``display`` decides where the reader meets a facet:
+
+- ``ALWAYS`` (the default) — in the search sidebar, from the start;
+- ``DETAIL`` — in the **All filters** dialog, opened by a button under the
+  sidebar. The dialog lists every facet of the section, the sidebar's included,
+  each with its ``description``. The conditions combined there are counted as
+  they change and applied in one step. Once a ``DETAIL`` facet carries a
+  filter, it is shown in the sidebar too, where it can be removed.
+
+The button is offered only in a section with at least one ``DETAIL`` facet;
+without one the sidebar already shows every facet. A facet with nothing to
+offer in the current results is hidden in both places unless it carries a
+filter.
+
+.. code-block:: yaml
+
+   facets:
+     - when:
+         apuType: FUND
+       type: FULLTEXT
+       source: CISLO_NAD
+       display: DETAIL
+       title: Číslo NAD                  # the heading; default: the item type's name
+       tooltip: Číslo archivního souboru # shown when the pointer rests on the facet
+       description: Filtr podle čísla archivního souboru v NAD.  # in All filters only
+     - when:
+         apuType: FUND
+       type: ENUM
+       source: INST_REF
+       displayedItems: 5   # options listed at first, default 10
+
+``displayedItems`` is how many options a facet lists at first; the rest are
+reached by "Show more", in a reference facet by typing. ``title``,
+``tooltip`` and ``description`` are translated in
+``searchConfig_localization.yaml`` (see :doc:`configuration`).
 
 Ordering a facet's values
 =========================
@@ -318,11 +359,15 @@ reindex needed**.
          phrase: 60
          terms: 30
 
-Unknown item-type codes and non-positive weights are reported at startup.
+An unknown item-type code in ``items`` is logged as a warning and skipped. A
+weight of 0 or less switches its tier off. A ``minimumShouldMatch`` outside
+1–100 % or a ``partialMinLength`` below 3 stops the startup.
 
-To inspect ranking on real data, enable trace logging for the search layer —
-the server then logs the resolved weight table, the planned query and the
-scores of the top hits.
+The startup log summarizes the relevance settings in one line (``Relevance
+configuration loaded: …``). To inspect ranking on real data, set
+``logging.level.cz.aron.search.relevance: DEBUG``: every query's plan is then
+logged, its matching clauses and its weighted scoring clauses. The scores of
+the hits are not logged.
 
 Limits
 ======
@@ -347,11 +392,6 @@ Protective limits, configurable in ``application.yml``:
    * - ``search.track-total-hits-max``
      - 100 000
      - Upper bound for the per-query ``totalUpTo`` override.
-   * - ``search.max-facet-buckets``
-     - 200
-     - Hard cap on facet bucket counts.
-   * - ``search.request-timeout``
-     - 5 s
-     - Per-query time budget.
 
-At most 32 query words are used; extra words are ignored.
+At most 32 query words are used; extra words are ignored. A facet lists at most
+its 1 000 most frequent values; this limit is fixed.
