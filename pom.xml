@@ -85,8 +85,8 @@
 		<!-- TypeSpec / frontend toolchain (csc pattern): the build installs its own
 		     Node into <module>/.node - no Node/npm needed on the host. Vite 6 needs
 		     require(esm) support, available from Node 20.19/22.12. TypeSpec pinned to
-		     the tested ~1.11 line. -->
-		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
+		     the tested ~1.19 line. -->
+		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
 		<!-- Matches the build image (jdk25-nodejs26); the build still installs its
 		     own copy so no Node is needed on a developer machine. -->
 		<node.version>v26.5.0</node.version>
@@ -95,7 +95,7 @@
 		     drop it with the move to Boot 4, whose BOM manages a fixed version. -->
 		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<swagger-annotations.version>2.2.56</swagger-annotations.version>
-		<kryo.version>5.6.2</kryo.version>
+		<kryo.version>5.7.1</kryo.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<!-- Internal artifact; resolves from the LightComp Maven repository
 		     (mvn.lightcomp.cz, configured as a mirror in settings.xml / on CI). -->
@@ -105,11 +105,11 @@
 		     discriminator @invisible(Lifecycle) in main.tsp, so no post-processing
 		     of the emitted OpenAPI is involved. Redeclaring it in a child instead
 		     breaks every generator line (7.6/7.15/7.24). -->
-		<openapi-generator.version>7.24.0</openapi-generator.version>
+		<openapi-generator.version>7.28.0</openapi-generator.version>
 		<!-- Embedded search engine (search.engine=lucene) - same Lucene generation
 		     that Elasticsearch 9.x embeds. -->
-		<lucene.version>10.5.0</lucene.version>
-		<maven-release-plugin.version>3.1.1</maven-release-plugin.version>
+		<lucene.version>10.6.1</lucene.version>
+		<maven-release-plugin.version>3.3.1</maven-release-plugin.version>
 		<!-- Git URL for maven-release-plugin, deliberately empty here: this
 		     repository is publicly mirrored, so the internal Git host is supplied
 		     by the release pipeline (-Daron.scm.url=...). Without it a release
@@ -188,7 +188,7 @@
 				<plugin>
 					<groupId>org.codehaus.mojo</groupId>
 					<artifactId>build-helper-maven-plugin</artifactId>
-					<version>3.6.0</version>
+					<version>3.9.0</version>
 				</plugin>
 				<!-- Releases are cut on a release-<line> branch by the pipeline
 				     (release:prepare + release:perform). Tags read aron-<version>;
@@ -201,6 +201,10 @@
 					<configuration>
 						<autoVersionSubmodules>true</autoVersionSubmodules>
 						<tagNameFormat>aron-@{project.version}</tagNameFormat>
+						<!-- Without "[ci skip]" (the plugin's default since 3.3): the
+						     tagged commit must start the tag pipeline, which carries
+						     the release-redeploy repair job. -->
+						<scmReleaseCommitComment>@{prefix} prepare release @{releaseLabel}</scmReleaseCommitComment>
 					</configuration>
 				</plugin>
 				<!-- Only the distribution module is published (it overrides this):

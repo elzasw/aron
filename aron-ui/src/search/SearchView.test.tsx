@@ -223,7 +223,7 @@ describe("SearchView, general search", () => {
     // the facets describe the whole result, which a page turn leaves as it is:
     // every aggregation behind them is spared
     await waitFor(() =>
-      expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+      expect(searchSearch.mock.lastCall?.[0]).toEqual(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({ from: 10, facets: false }),
         }),
@@ -332,7 +332,7 @@ describe("SearchView, general search", () => {
       await userEvent.click(within(pagerBelow()).getByRole("button", { name: "Next page" }));
 
       await waitFor(() =>
-        expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+        expect(searchSearch.mock.lastCall?.[0]).toEqual(
           expect.objectContaining({ apuSearchRequest: expect.objectContaining({ from: 10 }) }),
         ),
       );
@@ -364,7 +364,7 @@ describe("SearchView, general search", () => {
 
     // a narrowed search is another matching set, with facets of its own
     await waitFor(() =>
-      expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+      expect(searchSearch.mock.lastCall?.[0]).toEqual(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({
             from: 0,
@@ -395,7 +395,7 @@ describe("SearchView, general search", () => {
 
     // the query is not a filter: it keeps its own box, and stays
     await waitFor(() =>
-      expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+      expect(searchSearch.mock.lastCall?.[0]).toEqual(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({ query: "praha", filters: [], from: 0 }),
         }),
@@ -452,7 +452,7 @@ describe("SearchView, general search", () => {
 
     expect(picker).toHaveValue("");
     await waitFor(() =>
-      expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+      expect(searchSearch.mock.lastCall?.[0]).toEqual(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({
             filters: [expect.objectContaining({ kind: FilterKind.Related, apus: ["u-1"] })],
@@ -677,7 +677,7 @@ describe("SearchView, a facet that waits for another", () => {
     renderSection(f([{ kind: FilterKind.Values, facet: DEPENDENT, values: ["birth"] }]));
 
     await waitFor(() =>
-      expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+      expect(searchSearch.mock.lastCall?.[0]).toEqual(
         expect.objectContaining({
           apuSearchRequest: expect.objectContaining({ filters: [] }),
         }),
@@ -696,7 +696,7 @@ describe("SearchView, a facet that waits for another", () => {
 
     await screen.findByRole("heading", { level: 2, name: "Kind of record" });
     // nothing was dropped: the last request still carries both
-    expect(searchSearch.mock.calls.at(-1)?.[0]).toEqual(
+    expect(searchSearch.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({
         apuSearchRequest: expect.objectContaining({
           filters: [

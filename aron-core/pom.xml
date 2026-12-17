@@ -188,6 +188,12 @@
 								<interfaceOnly>true</interfaceOnly>
 								<skipDefaultInterface>true</skipDefaultInterface>
 								<openApiNullable>false</openApiNullable>
+								<!-- Inclusion belongs to the application's ObjectMapper
+								     (default-property-inclusion: non_null); an explicit null
+								     in a request keeps the property's default. -->
+								<generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+								<generateJsonSetterNullsAnnotations>true</generateJsonSetterNullsAnnotations>
+								<optionalNonNullPropertyJsonSetterNulls>SKIP</optionalNonNullPropertyJsonSetterNulls>
 								<useTags>true</useTags>
 								<useSpringBoot3>true</useSpringBoot3>
 							</configOptions>
@@ -214,6 +220,12 @@
 								<interfaceOnly>true</interfaceOnly>
 								<skipDefaultInterface>true</skipDefaultInterface>
 								<openApiNullable>false</openApiNullable>
+								<!-- Inclusion belongs to the application's ObjectMapper
+								     (default-property-inclusion: non_null); an explicit null
+								     in a request keeps the property's default. -->
+								<generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+								<generateJsonSetterNullsAnnotations>true</generateJsonSetterNullsAnnotations>
+								<optionalNonNullPropertyJsonSetterNulls>SKIP</optionalNonNullPropertyJsonSetterNulls>
 								<useTags>true</useTags>
 								<useSpringBoot3>true</useSpringBoot3>
 							</configOptions>

@@ -9,7 +9,7 @@ update any statement elsewhere in this document that the step changed. Do not
 mark steps as done and do not record what was upgraded; Git keeps that. When a
 new upgrade becomes worth doing, add it as a step.
 
-Latest versions last checked on **2026-12-17**, on Maven Central and the npm
+Latest versions last checked on **2026-12-18**, on Maven Central and the npm
 registry. To refresh them, run `mvn versions:display-dependency-updates
 versions:display-plugin-updates` at the root, and `npm outdated` in `aron-ui/`
 and `api/`.
@@ -48,38 +48,16 @@ A test that uploads through `/cxf/ft` with file-transfer's own client would
 cover this path permanently: the suite's server listens on a real port, and
 the client needs nothing beyond ARON's classpath.
 
-### 2. Patch and minor bumps within current lines
+### 2. Move with the build images
 
-Backend and build:
+The CI images (`docker-images`: `jdk25-nodejs26`, `jdk25-es9`) carry Maven
+3.9.16 and, in `jdk25-es9`, Elasticsearch 9.5.1; the `es-it` job runs that
+installation (`-Des.home`). The repository follows them, so these move only
+after the images do, in the same pair of changes:
 
-- Lucene 10.5.0 → 10.6.1. Same major, so persisted indexes stay readable and
-  no layout version bump is needed.
-- Kryo 5.6.2 → 5.7.1. Kryo keeps the serialized form compatible within a major
-  version. Still, verify by reading a blob written by 5.6, because `apu.result`
-  is never migrated.
-- The Elasticsearch server in the `es-it` profile, 9.5.1 → 9.6.0.
-- openapi-generator 7.24.0 → 7.28.0. Regenerate and review the diff of the
-  generated sources: the discriminator shape is load-bearing (root pom
-  comment).
-- frontend-maven-plugin 1.15.1 → 2.0.2 (a major; check the plugin
-  configuration), maven-release-plugin 3.1.1 → 3.3.1, build-helper 3.6.0 →
-  3.9.0, Maven wrapper 3.9.8 → 3.10.3 (keep it aligned with the build image).
-
-Frontend (`aron-ui`):
-
-- Refresh the lockfile within the declared ranges: Fluent UI 9.75.3, icons
-  2.0.348, TanStack Query 5.108.8, react-router 7.18.8, openseadragon 6.1.1,
-  typescript-eslint 8.76.0, axe-core 4.14.1. A newer axe-core may report new
-  violations; that is what it is for.
-- `@types/openseadragon` 5.0.2 → 6.0.0. Today a 6.x library is typed with 5.x
-  definitions; `dao/OsdViewport.tsx` is the only consumer.
-- TypeScript 5.9.3 → 6.0.3, the highest version typescript-eslint supports.
-
-Contract (`api`):
-
-- TypeSpec 1.11.0 → 1.19.0. The committed `aron-openapi-v1.yaml` is the
-  check: an empty diff means the upgrade changes nothing. Update the
-  "tested ~1.11 line" comment in the root pom.
+- Maven 3.9.16 → 3.10.3: the wrapper's `distributionUrl`.
+- Elasticsearch 9.5.1 → 9.6.0: `es.version` in the `es-it` profile, which
+  provisions a local run.
 
 ### 3. Frontend majors
 
@@ -92,8 +70,11 @@ These do not depend on the backend steps.
   Vite 8, and jest-dom 8 requires vitest 5. Vite 8 is built on Rolldown, so
   re-check the shell-token plugin in `vite.config.ts` (it fails the build if
   broken) and the Fluent prebundling in `vitest.config.ts`.
-- **i18next 24 → 27 with react-i18next 15 → 18.** `translations.test.ts`
-  guards the plural handling.
+- **i18next 24 → 27 with react-i18next 15 → 18, and TypeScript 5.9 → 6.0
+  with them**: react-i18next 15 declares `typescript@^5`, and 16, the first
+  line to accept 6, needs i18next 25.10. TypeScript 6.0 is also the highest
+  version typescript-eslint supports. `translations.test.ts` guards the
+  plural handling.
 - jsdom 28 → 31.
 
 ### 4. Decisions needed before Boot 4
