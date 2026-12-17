@@ -35,8 +35,8 @@
       "key": "aron.index.dirty_oldest_age_seconds",
       "name": { "en": "Search index lag", "cs": "Zpoždění vyhledávacího indexu" },
       "description": {
-        "en": "Age of the oldest record whose search document still has to be updated after an import; -1 when the index is up to date. Grows when updating the index failed after an import (for example while Elasticsearch was down): search then shows outdated records until the next import or a restart.",
-        "cs": "Stáří nejstaršího záznamu, jehož dokument ve vyhledávacím indexu ještě čeká na aktualizaci po importu; -1, když je index aktuální. Roste, když aktualizace indexu po importu selhala (např. při nedostupném Elasticsearch): vyhledávání pak až do dalšího importu nebo restartu ukazuje zastaralé záznamy."
+        "en": "Age of the oldest record whose search document still has to be updated after an import; -1 when the index is up to date. The update is retried every minute, so the value grows only while updating the index keeps failing (for example while Elasticsearch is down); search meanwhile shows outdated records. The import itself counts as successful.",
+        "cs": "Stáří nejstaršího záznamu, jehož dokument ve vyhledávacím indexu ještě čeká na aktualizaci po importu; -1, když je index aktuální. Aktualizace se opakuje každou minutu, hodnota tedy roste jen tehdy, když aktualizace indexu trvale selhává (např. při nedostupném Elasticsearch); vyhledávání mezitím ukazuje zastaralé záznamy. Samotný import se počítá jako úspěšný."
       },
       "unit": "s",
       "type": "gauge",
@@ -98,8 +98,8 @@
       "key": "aron.import.failing_age_seconds",
       "name": { "en": "Time imports have been failing", "cs": "Doba, po kterou importy selhávají" },
       "description": {
-        "en": "Seconds since imports from Transfagent began to fail; -1 when the last one succeeded. One failed delivery followed by a good one does not alert; deliveries that keep failing do.",
-        "cs": "Počet sekund od chvíle, kdy importy z Transfagentu začaly selhávat; -1, když poslední proběhl úspěšně. Jedno chybné doručení, po kterém přijde úspěšné, neupozorňuje; trvale selhávající doručení ano."
+        "en": "Seconds since imports from Transfagent began to fail; -1 when the last one succeeded. One failed delivery followed by a good one does not alert; deliveries that keep failing do. A failure to update the search index does not count as a failed import; it shows as the search index lag.",
+        "cs": "Počet sekund od chvíle, kdy importy z Transfagentu začaly selhávat; -1, když poslední proběhl úspěšně. Jedno chybné doručení, po kterém přijde úspěšné, neupozorňuje; trvale selhávající doručení ano. Chyba při aktualizaci vyhledávacího indexu se za chybu importu nepočítá; projeví se jako zpoždění vyhledávacího indexu."
       },
       "unit": "s",
       "type": "gauge",

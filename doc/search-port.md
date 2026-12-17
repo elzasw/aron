@@ -555,6 +555,21 @@ distinct uuids: **index the records that exist** (and are flagged `indexed`),
 removed in the transaction of its successful index write, so a crash leaves exactly
 the unfinished batches.
 
+**A failed synchronization is not a failed import** (bug 10403). The transfer's
+outcome is Transfagent's signal that the portal holds the data, and after the commit
+it does; reporting the index's trouble there would tell Transfagent that a delivery
+failed which the database holds. `ImportDataProcessingService` therefore logs
+the failure and leaves the unfinished batches in the set, and a `@Scheduled` retry
+works it off every minute: only once the portal accepts traffic (before that, the
+startup bootstrap owns the index and may be rebuilding the schema), only when the
+set is non-empty (checked before the lock, which refuses a delivery while it is
+held), and only through `tryLock` on the import lock — a running import or
+withdrawal synchronizes when it is done. The lock is not optional: `syncBatch`
+deletes a batch's rows by uuid, so a consumer interleaved with a producer would
+delete marks written after it read the records, leaving their documents stale. The
+index's lag is a monitoring concern (`aron.index.dirty_oldest_age_seconds`,
+doc/health-metrics.md), not the integrator's.
+
 Who produces dirty rows, all inside the import's transaction, all as plain
 `INSERT … SELECT` over rows the transaction can see (never from application
 memory — which is also why duplicates are allowed and no upsert is needed; the
@@ -593,7 +608,9 @@ changing the model.
 
 `ApuManagementTest` carries the lifecycles (reference delivered before its target,
 rename, withdrawal, failed import, omitted record, interrupted synchronization);
-`SearchIndexContractTest` pins uuid-keyed deletion in both adapters.
+`ImportDataProcessingServiceTest` the failed synchronization and its retry, which
+the shared context cannot produce; `SearchIndexContractTest` pins uuid-keyed
+deletion in both adapters.
 
 ## 13. The nested `rels` aggregations on the embedded engine (2026-09-02)
 

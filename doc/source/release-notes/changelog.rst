@@ -36,6 +36,13 @@ Unreleased
   after ``server.port`` (``8081``). Health probes and monitoring tools need
   the new address; ``management.health.elasticsearch.enabled`` is no longer
   needed. See :ref:`upgrading-monitoring-port`.
+- Changed: imports - an import or a withdrawal whose data reached the database
+  is reported to Transfagent as successful even when writing the search index
+  fails, for example while Elasticsearch is unavailable. Writing the index is
+  retried every minute until it succeeds, and
+  ``aron_index_dirty_oldest_age_seconds`` shows how far the index is behind.
+  Rows inserted into ``index_dirty`` by hand are written within a minute too,
+  no longer at the next import or start (10403).
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

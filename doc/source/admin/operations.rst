@@ -33,15 +33,23 @@ deleted. A log line ``Search index synchronized: …`` reports each run that had
 work. A withdrawal of published data is followed by a run too; an import of
 digital objects alone is not.
 
-Because the start works off the whole set, inserting rows by hand is the
+Writing the index can fail on its own — typically while Elasticsearch is
+unavailable. The import is then still reported to Transfagent as successful,
+because its data is in the database; the log says ``Search index
+synchronization failed``, the changed records stay in the dirty set, and the
+set is retried every minute until writing succeeds (``Search index
+synchronization succeeded again``). Meanwhile search shows the previous state
+of those records; ``aron_index_dirty_oldest_age_seconds`` (see `Metrics`_)
+shows how far the index is behind.
+
+Because every set is worked off, inserting rows by hand is the
 supported way to re-index selected records without a full rebuild — for
 example after correcting data directly in the database::
 
    INSERT INTO index_dirty(apu_uuid, requested_at)
    SELECT uuid, now() FROM apu WHERE apu_source_id = 42;
 
-The records are written to the index at the next start, or after the next
-import of records or withdrawal.
+The records are written to the index within a minute.
 An orphaned search document — one no database record backs — is removed the
 same way: insert its uuid.
 
@@ -189,10 +197,10 @@ monitoring profile; adjust them to the deployment.
      - > 300
    * - ``aron_index_dirty_oldest_age_seconds``
      - How far the search index is behind the database: the age of the oldest
-       record still waiting to be written to it. Grows when writing the index
-       failed after an import, typically while Elasticsearch was unavailable;
-       search then shows outdated records. The next import or a restart works
-       the backlog off ("Index synchronization after an import" above).
+       record still waiting to be written to it. Writing is retried every
+       minute, so the value grows only while it keeps failing, typically while
+       Elasticsearch is unavailable; search then shows outdated records
+       ("Index synchronization after an import" above).
      - > 3600
    * - ``aron_index_dirty_count``
      - Entries waiting to be written to the search index.
@@ -213,7 +221,9 @@ monitoring profile; adjust them to the deployment.
      - > 7200
    * - ``aron_import_failing_age_seconds``
      - Seconds since imports began to fail; ``-1`` when the last one
-       succeeded. The log names the reason of each failed import.
+       succeeded. The log names the reason of each failed import. A failure
+       to write the search index is not a failed import; it shows in
+       ``aron_index_dirty_oldest_age_seconds``.
      - > 3600
    * - ``aron_import_last_success_age_seconds``
      - Seconds since an import last succeeded. Informational: days without a

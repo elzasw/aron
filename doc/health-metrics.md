@@ -159,10 +159,10 @@ shipped defaults:
 |---|---|---|
 | `aron.db.last_success_age_seconds` | Seconds since a pool connection last passed `isValid(5 s)` in the sampler. Grows while the database is unreachable or the pool has no free connection. | > 300 |
 | `aron.search.last_success_age_seconds` | Seconds since the smallest search the port accepts (one hit, no facets, through `IndexingService`) last succeeded. Works the same for both engines. | > 300 |
-| `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: a synchronization after a committed import failed (for example, Elasticsearch was down), and only the next import or a restart works the set off. Search then quietly serves stale records. | > 3600 |
-| `aron.transfagent.request_pending_oldest_age_seconds` | Age of the oldest `queued_apu` row with `request_sent = false`; `-1` when none. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). It is also ARON's only `@Scheduled` task, so a dead scheduler shows here too. | > 3600 |
+| `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: the synchronization after a committed import keeps failing (for example, Elasticsearch is down). The import itself succeeded, and the set is retried every minute (bug 10403), so only a lasting failure lets the age grow. Search meanwhile quietly serves stale records. | > 3600 |
+| `aron.transfagent.request_pending_oldest_age_seconds` | Age of the oldest `queued_apu` row with `request_sent = false`; `-1` when none. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). The sender is a `@Scheduled` task, so a dead scheduler shows here too (and, with work waiting, in the dirty set's age, whose retry runs on the same scheduler). | > 3600 |
 | `aron.import.running_seconds` | How long the current import or withdrawal has held its lock (APUSRC or DAO, whichever is longer); `-1` when idle. Catches a hung import: while it holds the lock, every further delivery fails with "Concurrent apu upload is running". | > 7200 (*calibrate*) |
-| `aron.import.failing_age_seconds` | Seconds since the current failure streak of imports began; `-1` when the last import succeeded. A single bad package followed by good ones does not alert; deliveries that keep failing do. | > 3600 |
+| `aron.import.failing_age_seconds` | Seconds since the current failure streak of imports began; `-1` when the last import succeeded. A single bad package followed by good ones does not alert; deliveries that keep failing do. A failed index synchronization is not a failed import: it shows in the dirty set's age. | > 3600 |
 | `disk.free_bytes` | Micrometer `disk_free_bytes`: the filesystem of the working directory, which holds `./data` (tiles, files, Lucene) in the default layout. | < 10 GiB |
 | `jvm.memory.usage_after_gc` | Micrometer `jvm_memory_usage_after_gc{area=heap,pool=long-lived}`. | > 0.9 |
 
@@ -245,10 +245,16 @@ changes.
 
 ## 9. Found on the way (separate issues, not part of this change)
 
-- **The dirty set has no retry** (bug 10403). A synchronization that fails after the
-  commit waits for the next import or a restart. A periodic `synchronize()`
-  would close the gap; until then, `aron.index.dirty_oldest_age_seconds` makes
-  it visible.
+- **The dirty set had no retry** (bug 10403, fixed): a synchronization that
+  failed after the commit waited for the next import or a restart, and failed
+  the transfer although the import was committed. It is now retried every
+  minute under the import lock, the transfer succeeds, and
+  `aron.index.dirty_oldest_age_seconds` is what reports a lasting failure
+  (doc/search-port.md §12).
+- **One record the engine rejects for good blocks the dirty set** (bug 10409).
+  A failed batch stays whole and batches go in uuid order, so the retry hits
+  the same batch forever and nothing after it is written. The lag gauge alerts,
+  but nothing names the record; the fix isolates it by splitting the batch.
 - **`queued_apu` is never cleaned** (bug 10404). The `removeForApuId` call in
   `ApuProcessor` is commented out, so the table only grows, and the sender's
   60-second query on it has no index on `request_sent`. Each entity is

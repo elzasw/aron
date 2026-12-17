@@ -115,8 +115,8 @@ public class AronMonitoringMetrics implements MeterBinder {
 		gauge(registry, "aron.search.last_success_age_seconds", AronMonitoringMetrics::searchLastSuccessAgeSeconds,
 				"Seconds since the search index last answered a search; -1 until the portal accepts traffic");
 		gauge(registry, "aron.index.dirty_oldest_age_seconds", m -> m.dirtySet.oldestAgeSeconds(),
-				"Age of the oldest record whose search document still has to be re-derived; grows when the"
-						+ " index synchronization failed after an import; -1 when the index is up to date");
+				"Age of the oldest record whose search document still has to be re-derived; grows while the"
+						+ " index synchronization keeps failing; -1 when the index is up to date");
 		gauge(registry, "aron.index.dirty_count", m -> m.dirtySet.count(),
 				"Entries of the index dirty set (a record may be listed more than once)");
 		gauge(registry, "aron.transfagent.request_pending_oldest_age_seconds",
