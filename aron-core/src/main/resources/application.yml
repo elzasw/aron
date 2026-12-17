@@ -5,6 +5,12 @@ spring:
     open-in-view: false
   jackson:
     default-property-inclusion: non_null
+  mvc:
+    # A refused request (404 "No such APU.", 400 for a filter the section does
+    # not have, ...) logs its reason as a WARN. The response body leaves it out
+    # unless server.error.include-message says otherwise, so the log is where a
+    # public portal's administrator reads it (operations.rst, "Why a request failed").
+    log-resolved-exception: true
 
 server:
   # The old API lives under /api/aron as a MAPPING prefix (see WebConfig), not a

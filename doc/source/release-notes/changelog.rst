@@ -78,6 +78,12 @@ Unreleased
   and the tile then led the reader to an error page. Such a bound now works as
   written, quoted or not, and a bound that is not a year, a date or a
   timestamp stops the startup (10406).
+- Fixed: logging - the reason of a refused request (``404`` "No such APU.",
+  ``400`` for a filter the section does not have) was written to the log only
+  for citations, so with ``server.error.include-message`` off, as on a public
+  portal, nothing said why a request failed. Every refused request now logs
+  its reason as a ``WARN``; :doc:`../admin/operations` ("Why a request
+  failed") names the loggers to quiet (10405).
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

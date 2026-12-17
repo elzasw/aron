@@ -77,8 +77,7 @@ application.yml
        publishes it, which is what a test server or a support case wants.
    * - ``server.error.include-message``
      - ``never`` (Spring's default) keeps the reason of a failed request out
-       of the response body; see :doc:`operations` for which reasons are
-       logged. ``always``
+       of the response body; the log carries it either way. ``always``
        sends it as ``message`` — the wanted behaviour on a test server, not
        on a public portal (see :doc:`operations`).
    * - ``help-url``

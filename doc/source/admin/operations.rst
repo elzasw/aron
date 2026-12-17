@@ -316,11 +316,36 @@ Why a request failed
 
 When a request fails, the portal answers with a status and a reason: which
 record was not found, which filter the section does not have, which piece of a
-description a citation could not be built from. Only the citation failures are
-written to the log by default; to log the reasons of the other refused
-requests (``404``, ``400``) too, set Spring's
-``spring.mvc.log-resolved-exception: true``. The reason is
-**not** in the response body by default: Spring's
+description a citation could not be built from. The reason of every refused
+request is written to the log as a ``WARN``:
+
+.. code-block:: text
+
+   WARN … .w.s.m.a.ResponseStatusExceptionResolver : Resolved [org.springframework.web.server.ResponseStatusException: 404 NOT_FOUND "No such APU."]
+
+The line names the reason, not the request; the request is in the reverse
+proxy's access log at the same time. A public portal writes such a line for
+every robot asking for a page or a file that does not exist. The lines come
+from three loggers, and a deployment that does not want one of them raises its
+level, for example to ``error``:
+
+- ``org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionResolver``
+  — the portal's own reasons: a record not found, a filter refused, a
+  citation not built;
+- ``org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver``
+  — requests refused before they reach the portal: a path that names no page
+  or file, a wrong method, a parameter of the wrong type;
+- ``org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver``
+  — requests the old interface (``/api/aron``) cannot serve, such as a bound
+  out of range or more than 100 identifiers at once.
+
+.. code-block:: yaml
+
+   logging:
+     level:
+       org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
+
+The reason is **not** in the response body by default: Spring's
 ``server.error.include-message`` is ``never``, so a client sees only
 
 .. code-block:: json

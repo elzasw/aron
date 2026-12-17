@@ -15,7 +15,10 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClientResponseException;
 
 import cz.aron.search.ApuDocument;
@@ -932,6 +935,26 @@ class NewApiV1Test extends AbstractTest {
 		assertThatThrownBy(() -> new ApuApi(v1ApiClient()).apuGetDetail("neni-uuid", null, null, null))
 				.isInstanceOfSatisfying(RestClientResponseException.class,
 						e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+	}
+
+	/**
+	 * A public portal leaves the reason out of the error body, so the log is the
+	 * only place its administrator can read it (spring.mvc.log-resolved-exception).
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void refusedRequestLogsItsReason(CapturedOutput output) {
+		assertThatThrownBy(() -> new ApuApi(v1ApiClient())
+				.apuGetDetail("00000000-0000-4000-8000-000000000000", null, null, null))
+				.isInstanceOf(RestClientResponseException.class);
+		var unknownFacet = new ApuSearchRequest();
+		unknownFacet.setApuType(ApuType.ARCH_DESC);
+		unknownFacet.setFilters(List.of(valuesFilter("NO~SUCH~FACET", "x")));
+		assertThatThrownBy(() -> new SearchApi(v1ApiClient()).searchSearch(unknownFacet))
+				.isInstanceOf(RestClientResponseException.class);
+
+		assertThat(output.getAll()).contains("404 NOT_FOUND \"No such APU.\"")
+				.contains("400 BAD_REQUEST \"Unknown facet 'NO~SUCH~FACET' for the requested apuType.\"");
 	}
 
 	@Test
