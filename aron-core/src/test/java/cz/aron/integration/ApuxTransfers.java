@@ -209,15 +209,16 @@ public final class ApuxTransfers {
 
 	/**
 	 * A transfer of several APUs with the shapes the one-APU writers cannot express:
-	 * a parent ({@code <prnt>}) and reference items ({@code <ref>}), so the tests of
-	 * the import's relation handling can say who points at whom. Item types are the
-	 * test display model's ({@code REL_ENTITY}, {@code FUND_REF}, ...); a reference may
-	 * name a record that does not exist - that is data, and exactly what some of
-	 * those tests are about.
+	 * a parent ({@code <prnt>}), reference items ({@code <ref>}) and enumerated values
+	 * ({@code <enm>}), so the tests of the import's relation handling can say who
+	 * points at whom. Item types are the test display model's ({@code REL_ENTITY},
+	 * {@code FUND_REF}, {@code LANG_CODE}, ...); a reference may name a record that
+	 * does not exist - that is data, and exactly what some of those tests are about.
 	 */
 	public static final class Transfer {
 
-		private record ApuSpec(UUID uuid, String type, String name, UUID parent, java.util.List<String[]> refs) {
+		/** An APU and its items, each as {element, item type, value}. */
+		private record ApuSpec(UUID uuid, String type, String name, UUID parent, java.util.List<String[]> items) {
 		}
 
 		private final UUID apuSourceUuid;
@@ -236,7 +237,13 @@ public final class ApuxTransfers {
 
 		/** A reference item of the most recently added APU. */
 		public Transfer ref(String itemType, String targetUuid) {
-			apus.get(apus.size() - 1).refs().add(new String[] { itemType, targetUuid });
+			apus.get(apus.size() - 1).items().add(new String[] { "ref", itemType, targetUuid });
+			return this;
+		}
+
+		/** An enumerated item of the most recently added APU. */
+		public Transfer enm(String itemType, String value) {
+			apus.get(apus.size() - 1).items().add(new String[] { "enm", itemType, value });
 			return this;
 		}
 
@@ -252,10 +259,11 @@ public final class ApuxTransfers {
 				if (apu.parent() != null) {
 					xml.append("   <prnt>").append(apu.parent()).append("</prnt>\n");
 				}
-				if (!apu.refs().isEmpty()) {
+				if (!apu.items().isEmpty()) {
 					xml.append("   <prts>\n    <part type=\"PT_BODY\">\n     <itms>\n");
-					for (var ref : apu.refs()) {
-						xml.append("      <ref type=\"").append(ref[0]).append("\">").append(ref[1]).append("</ref>\n");
+					for (var item : apu.items()) {
+						xml.append("      <").append(item[0]).append(" type=\"").append(item[1]).append("\">")
+								.append(item[2]).append("</").append(item[0]).append(">\n");
 					}
 					xml.append("     </itms>\n    </part>\n   </prts>\n");
 				}

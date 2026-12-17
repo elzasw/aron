@@ -274,4 +274,35 @@
         </createIndex>
     </changeSet>
 
+    <!-- Records the search index rejected (IndexSynchronizer, doc/search-port.md section 12):
+         a record whose document the engine refuses, or whose document cannot be built,
+         leaves index_dirty for this table, so it no longer holds up the records behind
+         it. It is retried at next_attempt_at, at once when it is marked dirty again,
+         and at every start; the row goes once the record's index state is right. -->
+    <changeSet id="5" author="petr.pytelka@lightcomp.cz">
+        <createTable tableName="index_rejected">
+            <column name="apu_uuid" type="${uuid}">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="PK_index_rejected"/>
+            </column>
+            <column name="reason" type="varchar(2000)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="first_rejected_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_rejected_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_index_rejected_next_attempt_at" tableName="index_rejected" unique="false">
+            <column name="next_attempt_at" />
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

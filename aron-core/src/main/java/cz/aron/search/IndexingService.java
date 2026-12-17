@@ -2,6 +2,7 @@ package cz.aron.search;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import com.esotericsoftware.kryo.Kryo;
 import cz.aron.domain.ApuEntity;
 import cz.aron.domain.Relation;
 import cz.aron.domain.dto.IdLabelDto;
+import cz.aron.search.ApuSearchQuery.SortMode;
 
 /**
  * Engine-neutral indexing facade: converts domain entities to search documents
@@ -20,6 +22,10 @@ import cz.aron.domain.dto.IdLabelDto;
  */
 @Service
 public class IndexingService {
+
+	/** The cheapest search the port accepts: every record, one hit, the total counted up to one. */
+	private static final ApuSearchQuery PROBE = new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 1,
+			SortMode.RELEVANCE, 1);
 
 	private final SearchIndex searchIndex;
 
@@ -35,17 +41,21 @@ public class IndexingService {
 	 * is deserialized with the supplied {@link Kryo}, so a caller indexing a whole
 	 * batch borrows a single instance (see {@code KryoSerializer.doWithKryo})
 	 * instead of one per APU.
+	 *
+	 * @return the documents the engine refused (see {@link SearchIndex#indexApus})
 	 */
-	public void indexApus(Kryo kryo, Collection<ApuEntity> apus, Map<String, IdLabelDto> apuRefLabels) {
+	public List<RejectedDocument> indexApus(Kryo kryo, Collection<ApuEntity> apus,
+			Map<String, IdLabelDto> apuRefLabels) {
 		var documents = new ArrayList<ApuDocument>(apus.size());
 		for (var apu : apus) {
 			if (apu.isIndexed()) {
 				documents.add(documentBuilder.build(kryo, apu, apuRefLabels));
 			}
 		}
-		if (!documents.isEmpty()) {
-			searchIndex.indexApus(documents);
+		if (documents.isEmpty()) {
+			return List.of();
 		}
+		return searchIndex.indexApus(documents);
 	}
 
 	public void indexRels(Collection<Relation> rels) {
@@ -69,6 +79,11 @@ public class IndexingService {
 	/** Read side of the port - the only search entry point of the new API. */
 	public ApuSearchResult search(ApuSearchQuery query) {
 		return searchIndex.search(query);
+	}
+
+	/** Runs the cheapest search there is; throws when the engine does not answer it. */
+	public void probe() {
+		searchIndex.search(PROBE);
 	}
 
 	public void createSchema() {

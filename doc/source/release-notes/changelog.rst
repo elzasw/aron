@@ -48,6 +48,14 @@ Unreleased
   ``aron_index_dirty_oldest_age_seconds`` shows how far the index is behind.
   Rows inserted into ``index_dirty`` by hand are written within a minute too,
   no longer at the next import or start (10403).
+- Fixed: search index - a record the search engine refuses, or whose search
+  document cannot be built, stopped every later record from reaching the
+  search, its own import's and all further deliveries'. Such a record is now
+  set aside in the new table ``index_rejected`` with the reason, the log names
+  it, and the new metric ``aron_index_rejected_count`` counts these records;
+  everything else is written as usual. A rejected record is retried with a
+  growing delay up to a day, at every start, and at once when it is delivered
+  again. See :ref:`index-rejected` (10409).
 - Fixed **config**: requests for referenced entities - the portal asks
   Transfagent for an access point or originator that a delivered record
   references and the portal does not hold. Such a request used to be sent once

@@ -53,6 +53,36 @@ The records are written to the index within a minute.
 An orphaned search document — one no database record backs — is removed the
 same way: insert its uuid.
 
+.. _index-rejected:
+
+A record the search index rejects
+---------------------------------
+
+The search engine can refuse a single record for good — a value its mapping
+cannot take, a term too long to index — and a record's document can fail to be
+built from damaged data. Such a record does not hold up the others: the rest of
+the import is written, and the record is set aside in the table
+``index_rejected`` with the reason, the number of attempts and the time of the
+next one. The log names it once, in a warning ``The search index rejected
+record …``, and ``aron_index_rejected_count`` (see `Metrics`_) counts these
+records. Until it is written, search shows what the index held for the record
+before, or nothing for a new record; the record's own page is served from the
+database as usual. To list them::
+
+   SELECT apu_uuid, attempts, first_rejected_at, next_attempt_at, reason
+   FROM index_rejected ORDER BY first_rejected_at;
+
+A rejected record is retried after a delay that doubles from one minute up to a
+day, at every start of the application, and at once when it is delivered again
+or inserted into ``index_dirty`` as above. Once it is written, its row is
+deleted and the log says ``The search index took record …``. A rejection that
+persists needs a correction: of the data in the source system, delivered again,
+or of the configuration — for example the type of an item in ``types.yaml``
+that the delivered values do not fit.
+
+While the search engine itself is unavailable, no record is set aside: the
+whole synchronization waits and is retried every minute, as described above.
+
 Data ingest
 ===========
 
@@ -238,6 +268,11 @@ monitoring profile; adjust them to the deployment.
    * - ``aron_index_dirty_count``
      - Entries waiting to be written to the search index.
      -
+   * - ``aron_index_rejected_count``
+     - Records the search index rejected and set aside ("A record the search
+       index rejects" above). Their search results are missing or outdated
+       until the data or the configuration is corrected.
+     - > 0
    * - ``aron_transfagent_request_pending_oldest_age_seconds``
      - How long the oldest request for a referenced entity has been due
        without Transfagent accepting it — a new request or a repeated one

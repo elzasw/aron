@@ -93,7 +93,13 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 		// what an import committed but did not finish writing to the index (IndexSynchronizer) - after
 		// a rebuild every document is fresh already, and the same call then only clears the marks
 		if (indexSynchronizer.hasPendingWork()) {
-			log.info("Search index has pending synchronization work from an interrupted import.");
+			log.info("Search index has synchronization work left from before the start.");
+		}
+		// a restart is how a fixed configuration or an upgraded engine arrives, and a rebuild may have
+		// written a record set aside before - only an attempt clears its row
+		int rejected = indexSynchronizer.retryRejected();
+		if (rejected > 0) {
+			log.info("Retrying {} records the search index rejected before.", rejected);
 		}
 		indexSynchronizer.synchronize();
 		log.info("Search index bootstrap completed.");

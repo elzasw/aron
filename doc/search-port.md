@@ -570,6 +570,29 @@ delete marks written after it read the records, leaving their documents stale. T
 index's lag is a monitoring concern (`aron.index.dirty_oldest_age_seconds`,
 doc/health-metrics.md), not the integrator's.
 
+**A record the engine refuses holds up nothing** (bug 10409). Batches go in uuid
+order and a failed batch stays whole, so one document refused for good used to fail
+its batch on every retry, and nothing behind it was ever written. The port now tells
+the two kinds of failure apart. `indexApus` returns the documents refused for their
+**content** (`RejectedDocument`: Elasticsearch's bulk items with status 400, Lucene's
+per-document `IllegalArgumentException`, such as an immense term) and writes the rest.
+The **engine's own** trouble is thrown as `SearchIndexUnavailableException`: any other
+bulk status (429 overloaded, 403 blocked by the disk watermark, 503), a connection
+failure, Lucene's I/O. A batch that fails as a whole for any other reason, a document
+that cannot be built for example, is halved until the record at fault stands alone.
+That happens only while the engine answers a probe search: an outage fails every part
+alike, so the pass stops after one attempt rather than taking 1000 records apart
+every minute.
+A refused or isolated record moves from `index_dirty` to `index_rejected` (uuid,
+reason, attempts, times) in its batch's transaction, and the index keeps whatever it
+held for it. It is retried after 1, 2, 4 … minutes, a day at most. It is also retried
+at once when anything marks it dirty again (a corrected delivery, an operator's
+`INSERT`), and at every start, which is how a fixed configuration or an upgraded
+engine arrives. The full rebuild sets aside what it cannot write the same way. A move
+rather than a flag on the dirty row keeps both measures honest:
+`aron.index.dirty_oldest_age_seconds` is lag again, and `aron.index.rejected_count`
+counts the records that need a person.
+
 Who produces dirty rows, all inside the import's transaction, all as plain
 `INSERT … SELECT` over rows the transaction can see (never from application
 memory — which is also why duplicates are allowed and no upsert is needed; the
@@ -607,10 +630,12 @@ Should indexing throughput ever demand it, several consumers can take batches wi
 changing the model.
 
 `ApuManagementTest` carries the lifecycles (reference delivered before its target,
-rename, withdrawal, failed import, omitted record, interrupted synchronization);
-`ImportDataProcessingServiceTest` the failed synchronization and its retry, which
-the shared context cannot produce; `SearchIndexContractTest` pins uuid-keyed
-deletion in both adapters.
+rename, withdrawal, failed import, omitted record, interrupted synchronization, a
+record the engine refuses, a record whose document cannot be built);
+`ImportDataProcessingServiceTest` the failed synchronization and its retry, and
+`IndexSynchronizerTest` the halving and the outage, which the shared context
+cannot produce; `SearchIndexContractTest` pins uuid-keyed deletion and the
+per-document refusal in both adapters.
 
 ## 13. The nested `rels` aggregations on the embedded engine (2026-09-02)
 

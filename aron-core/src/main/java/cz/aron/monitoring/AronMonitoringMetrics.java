@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -22,8 +21,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import cz.aron.search.ApuSearchQuery;
-import cz.aron.search.ApuSearchQuery.SortMode;
 import cz.aron.search.IndexingService;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -60,10 +57,6 @@ public class AronMonitoringMetrics implements MeterBinder {
 
 	private static final int DB_PROBE_TIMEOUT_SECONDS = 5;
 
-	/** The cheapest search the port accepts: every record, one hit, the total counted up to one. */
-	private static final ApuSearchQuery SEARCH_PROBE = new ApuSearchQuery(null, null, List.of(), List.of(),
-			List.of(), 0, 1, SortMode.RELEVANCE, 1);
-
 	private final DataSource dataSource;
 
 	private final IndexingService indexingService;
@@ -72,6 +65,9 @@ public class AronMonitoringMetrics implements MeterBinder {
 
 	/** The index lagging behind the database (doc/search-port.md §12). */
 	private final BacklogSampler dirtySet;
+
+	/** Records whose document the index refused, set aside from the dirty set (bug 10409). */
+	private final BacklogSampler rejected;
 
 	/** Requests for referenced entities due to be sent and not yet accepted by Transfagent. */
 	private final BacklogSampler pendingRequests;
@@ -103,6 +99,8 @@ public class AronMonitoringMetrics implements MeterBinder {
 		// both ages are computed by the database against its own clock, the one the rows were written with
 		this.dirtySet = new BacklogSampler("index dirty set", jdbcTemplate,
 				"SELECT COUNT(*), MIN(requested_at), LOCALTIMESTAMP FROM index_dirty");
+		this.rejected = new BacklogSampler("records the index rejected", jdbcTemplate,
+				"SELECT COUNT(*), MIN(first_rejected_at), LOCALTIMESTAMP FROM index_rejected");
 		// a request waits from when it became due: a new one at once, a repetition after the retry interval
 		this.pendingRequests = new BacklogSampler("Transfagent request queue", jdbcTemplate,
 				"SELECT COUNT(*), MIN(next_request_at), LOCALTIMESTAMP FROM queued_apu WHERE next_request_at <= LOCALTIMESTAMP");
@@ -120,6 +118,10 @@ public class AronMonitoringMetrics implements MeterBinder {
 						+ " index synchronization keeps failing; -1 when the index is up to date");
 		gauge(registry, "aron.index.dirty_count", m -> m.dirtySet.count(),
 				"Entries of the index dirty set (a record may be listed more than once)");
+		gauge(registry, "aron.index.rejected_count", m -> m.rejected.count(),
+				"Records whose search document the index refused or that could not be built; their search state"
+						+ " is out of date, they are listed with the reason in index_rejected and retried with a"
+						+ " growing delay");
 		gauge(registry, "aron.transfagent.request_pending_oldest_age_seconds",
 				m -> m.pendingRequests.oldestAgeSeconds(),
 				"Age of the oldest request for a referenced entity that is due and not yet accepted by Transfagent,"
@@ -213,6 +215,7 @@ public class AronMonitoringMetrics implements MeterBinder {
 	synchronized void sample() {
 		probeDatabase();
 		dirtySet.sample();
+		rejected.sample();
 		pendingRequests.sample();
 		if (searchActiveSinceMillis != 0) {
 			probeSearch();
@@ -240,7 +243,7 @@ public class AronMonitoringMetrics implements MeterBinder {
 
 	private void probeSearch() {
 		try {
-			indexingService.search(SEARCH_PROBE);
+			indexingService.probe();
 			searchLastSuccessMillis = System.currentTimeMillis();
 			if (searchFailure != null) {
 				log.info("Search index check succeeded again");

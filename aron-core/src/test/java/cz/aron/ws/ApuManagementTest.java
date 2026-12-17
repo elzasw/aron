@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.client.RestClientResponseException;
 
 import cz.aron.AbstractTest;
@@ -23,6 +24,7 @@ import cz.aron.management.v1.AronManagementService;
 import cz.aron.repository.ApuEntityRepository;
 import cz.aron.repository.ApuSourceRepository;
 import cz.aron.repository.IndexDirtyRepository;
+import cz.aron.repository.IndexRejectedRepository;
 import cz.aron.search.ApuSearchQuery;
 import cz.aron.search.ApuSearchResult;
 import cz.aron.search.DocumentFixtures;
@@ -58,6 +60,12 @@ class ApuManagementTest extends AbstractTest {
 
 	@Autowired
 	private IndexDirtyRepository indexDirtyRepository;
+
+	@Autowired
+	private IndexRejectedRepository indexRejectedRepository;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	/**
 	 * The whole life of a record, in the order a deployment lives it: Transfagent
@@ -222,6 +230,81 @@ class ApuManagementTest extends AbstractTest {
 		assertThat(indexedName(apu)).isEqualTo("Po vypadku");
 		assertThat(indexedName(stale)).isNull();
 		assertThat(indexDirtyRepository.count()).isZero();
+	}
+
+	/**
+	 * A record the engine refuses for good - here a value longer than any engine
+	 * indexes as one term - is set aside with the engine's reason, while the
+	 * records delivered with it and the deliveries after it reach the search; a
+	 * corrected delivery is tried at once and brings it in (bug 10409).
+	 */
+	@Test
+	void aRecordTheIndexRefusesIsSetAsideAndHoldsUpNothing(@TempDir Path folder) throws IOException {
+		var source = UUID.randomUUID();
+		var before = UUID.randomUUID();
+		var refused = UUID.randomUUID();
+		var after = UUID.randomUUID();
+		delivery(source, before, refused, after).enm("LANG_CODE", "x".repeat(40_000))
+				.importInto(importDataProcessingService, folder.resolve("v1"));
+
+		assertThat(indexedName(before)).isEqualTo("Pred odmitnutym");
+		assertThat(indexedName(after)).isEqualTo("Za odmitnutym");
+		assertThat(indexedName(refused)).isNull();
+		var rejection = indexRejectedRepository.findById(refused).orElseThrow();
+		assertThat(rejection.getReason()).isNotBlank();
+		assertThat(rejection.getAttempts()).isEqualTo(1);
+		assertThat(rejection.getNextAttemptAt()).isAfter(rejection.getLastRejectedAt());
+		assertThat(indexDirtyRepository.count()).isZero();
+
+		var later = UUID.randomUUID();
+		importTransfer(folder.resolve("later"), UUID.randomUUID(), later, "Pozdejsi dodavka");
+		assertThat(indexedName(later)).isEqualTo("Pozdejsi dodavka");
+
+		delivery(source, before, refused, after).enm("LANG_CODE", "cze")
+				.importInto(importDataProcessingService, folder.resolve("v2"));
+		assertThat(indexedName(refused)).isEqualTo("Odmitnuty");
+		assertThat(indexRejectedRepository.findById(refused)).isEmpty();
+	}
+
+	/**
+	 * A record whose document cannot even be built fails its whole batch, for
+	 * which no engine names a culprit: the batch is halved until the record stands
+	 * alone, set aside with what it failed with, and the rest is written. The
+	 * index keeps the record's previous document until a withdrawal ends both.
+	 */
+	@Test
+	void aRecordWhoseDocumentCannotBeBuiltIsIsolatedFromItsBatch(@TempDir Path folder) throws IOException {
+		var source = UUID.randomUUID();
+		var renamed = UUID.randomUUID();
+		var broken = UUID.randomUUID();
+		new ApuxTransfers.Transfer(source).apu(renamed, "Institution", "Puvodni jmeno", null)
+				.apu(broken, "Institution", "Poskozeny", null)
+				.importInto(importDataProcessingService, folder);
+		var entity = apuEntityRepository.findByUuid(renamed);
+		entity.setName("Nove jmeno");
+		apuEntityRepository.save(entity);
+		// description parts no reader can deserialize
+		jdbcTemplate.update("UPDATE apu SET data = ? WHERE uuid = ?", new byte[] { 5 }, broken);
+		indexDirtyRepository.markDirty(renamed);
+		indexDirtyRepository.markDirty(broken);
+
+		indexSynchronizer.synchronize();
+
+		assertThat(indexedName(renamed)).isEqualTo("Nove jmeno");
+		assertThat(indexedName(broken)).isEqualTo("Poskozeny");
+		assertThat(indexRejectedRepository.findById(broken).orElseThrow().getReason()).contains("Kryo");
+		assertThat(indexDirtyRepository.count()).isZero();
+
+		management().deleteApuSources(uuidList(source.toString()));
+		assertThat(indexedName(broken)).isNull();
+		assertThat(indexRejectedRepository.findById(broken)).isEmpty();
+	}
+
+	/** Three records; the middle one gets the enumerated value the caller adds next. */
+	private static ApuxTransfers.Transfer delivery(UUID source, UUID before, UUID middle, UUID after) {
+		return new ApuxTransfers.Transfer(source).apu(before, "Institution", "Pred odmitnutym", null)
+				.apu(after, "Institution", "Za odmitnutym", null)
+				.apu(middle, "Institution", "Odmitnuty", null);
 	}
 
 	/** Client built from the committed WSDL, pointed at the running test server. */

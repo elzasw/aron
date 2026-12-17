@@ -49,7 +49,7 @@ public abstract class SearchIndexContractTest {
 	}
 
 	protected void indexApus(List<ApuDocument> documents) {
-		index.indexApus(documents);
+		assertThat(index.indexApus(documents)).as("documents the engine refused").isEmpty();
 		refreshAfterWrite();
 	}
 
@@ -357,6 +357,27 @@ public abstract class SearchIndexContractTest {
 		var all = index.search(ApuSearchQuery.matchAll(0, 10));
 		assertThat(all.total()).isEqualTo(1);
 		assertThat(all.hits().get(0).name()).isEqualTo("Replaced");
+	}
+
+	/**
+	 * A document the engine refuses for what it contains - here an exact value
+	 * longer than any engine indexes as one term - comes back with the engine's
+	 * reason; the documents beside it are written, and the index keeps what it
+	 * held for the refused one (bug 10409).
+	 */
+	@Test
+	void aRefusedDocumentIsReturnedAndTheOthersAreWritten() {
+		indexApus(List.of(doc(uuid(138), "Before the refusal", 1, Map.of())));
+
+		var rejected = index.indexApus(List.of(
+				doc(uuid(138), "Refused", 1, Map.of("LANG~CODE", List.of("x".repeat(40_000)))),
+				doc(uuid(139), "Written beside it", 1, Map.of())));
+		refreshAfterWrite();
+
+		assertThat(rejected).extracting(RejectedDocument::uuid).containsExactly(uuid(138));
+		assertThat(rejected.getFirst().reason()).isNotBlank();
+		assertThat(index.search(ApuSearchQuery.matchAll(0, 10)).hits()).extracting(ApuSearchResult.Hit::name)
+				.containsExactlyInAnyOrder("Before the refusal", "Written beside it");
 	}
 
 	@Test

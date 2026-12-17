@@ -160,6 +160,7 @@ shipped defaults:
 | `aron.db.last_success_age_seconds` | Seconds since a pool connection last passed `isValid(5 s)` in the sampler. Grows while the database is unreachable or the pool has no free connection. | > 300 |
 | `aron.search.last_success_age_seconds` | Seconds since the smallest search the port accepts (one hit, no facets, through `IndexingService`) last succeeded. Works the same for both engines. | > 300 |
 | `aron.index.dirty_oldest_age_seconds` | Age of the oldest `index_dirty` row; `-1` when the set is empty. The index is behind the database: the synchronization after a committed import keeps failing (for example, Elasticsearch is down). The import itself succeeded, and the set is retried every minute (bug 10403), so only a lasting failure lets the age grow. Search meanwhile quietly serves stale records. The marks are written in the import's transaction with `CURRENT_TIMESTAMP`, which PostgreSQL fixes at the transaction's start, so they become visible already as old as the import: the threshold must not be shorter than the running import's. An Elasticsearch outage needs no short one here, the search probe reports it within minutes. | > 21600 |
+| `aron.index.rejected_count` | Rows of `index_rejected`: records whose document the engine refused for its content, or that could not be built (bug 10409). They no longer hold up the dirty set, so the lag gauge stays quiet about them, and this is what names them. Each is retried with a delay doubling up to a day, at every start, and at once when marked again. A count above zero needs a person: the data or the configuration has to change. | > 0 |
 | `aron.transfagent.request_pending_oldest_age_seconds` | How long the oldest due `queued_apu` row (`next_request_at` in the past) has been due; `-1` when none. A new request is due at once, an unanswered one again after the retry interval (bug 10404), so a repetition does not count its earlier wait. The sender runs every 60 s, and a failed send rolls back, so anything older than a few minutes means Transfagent does not accept requests (down, wrong URL, contract error). The sender is a `@Scheduled` task, so a dead scheduler shows here too (and, with work waiting, in the dirty set's age, whose retry runs on the same scheduler). | > 3600 |
 | `aron.import.running_seconds` | How long the current import or withdrawal has held its lock (APUSRC or DAO, whichever is longer); `-1` when idle. Catches a hung import: while it holds the lock, every further delivery fails with "Concurrent apu upload is running". | > 21600 (*calibrate*) |
 | `aron.import.failing_age_seconds` | Seconds since the current failure streak of imports began; `-1` when the last import succeeded. A single bad package followed by good ones does not alert; deliveries that keep failing do. A failed index synchronization is not a failed import: it shows in the dirty set's age. | > 3600 |
@@ -257,10 +258,13 @@ changes.
   minute under the import lock, the transfer succeeds, and
   `aron.index.dirty_oldest_age_seconds` is what reports a lasting failure
   (doc/search-port.md §12).
-- **One record the engine rejects for good blocks the dirty set** (bug 10409).
-  A failed batch stays whole and batches go in uuid order, so the retry hits
-  the same batch forever and nothing after it is written. The lag gauge alerts,
-  but nothing names the record; the fix isolates it by splitting the batch.
+- **One record the engine rejects for good blocked the dirty set** (bug 10409,
+  fixed). A failed batch stayed whole and batches go in uuid order, so the retry
+  hit the same batch forever and nothing after it was written; the lag gauge
+  alerted, but nothing named the record. Now the engine's per-document refusals
+  are written aside, a batch failing as a whole is halved while the engine
+  answers, and the record moves to `index_rejected`, counted by
+  `aron.index.rejected_count` (doc/search-port.md §12).
 - **`queued_apu` was never cleaned** (bug 10404, fixed): the table only grew,
   the sender's 60-second query had no index, and each entity was requested
   once and never again. Now an import records and deletes requests in its own

@@ -57,6 +57,19 @@
       "source": { "metric": "aron_index_dirty_count" }
     },
     {
+      "key": "aron.index.rejected_count",
+      "name": { "en": "Records the search index rejected", "cs": "Záznamy odmítnuté vyhledávacím indexem" },
+      "description": {
+        "en": "Records whose search document could not be written: the search engine refused it (a value its mapping cannot take, a term too long to index) or the document could not be built. Their search results are missing or out of date; all other records are written as usual. They are listed with the reason in the table index_rejected and retried with a growing delay, at the latest daily, at every start and at once when delivered again. A value above 0 needs the data or the configuration corrected.",
+        "cs": "Počet záznamů, jejichž dokument nešlo zapsat do vyhledávacího indexu: vyhledávací stroj ho odmítl (hodnota neodpovídá mapování, příliš dlouhý term) nebo dokument nešlo sestavit. Ve výsledcích vyhledávání chybí nebo jsou zastaralé; ostatní záznamy se zapisují normálně. Jsou uvedeny i s důvodem v tabulce index_rejected a zkoušejí se znovu s rostoucím odstupem, nejpozději denně, při každém startu a hned po novém doručení. Hodnota nad 0 vyžaduje opravu dat nebo konfigurace."
+      },
+      "unit": "count",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 0 },
+      "source": { "metric": "aron_index_rejected_count" }
+    },
+    {
       "key": "aron.transfagent.request_pending_oldest_age_seconds",
       "name": { "en": "Oldest request not accepted by Transfagent", "cs": "Nejstarší požadavek nepřevzatý Transfagentem" },
       "description": {

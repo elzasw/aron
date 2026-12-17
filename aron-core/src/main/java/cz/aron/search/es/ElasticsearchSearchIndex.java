@@ -16,8 +16,10 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.Resource;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.elasticsearch.BulkFailureException;
 import org.springframework.data.elasticsearch.client.elc.ElasticsearchAggregations;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOrder;
@@ -52,8 +54,10 @@ import cz.aron.search.ApuSearchResult;
 import cz.aron.search.FieldFilter;
 import cz.aron.search.Stemmers;
 import cz.aron.search.StopWords;
+import cz.aron.search.RejectedDocument;
 import cz.aron.search.RelationDocument;
 import cz.aron.search.SearchIndex;
+import cz.aron.search.SearchIndexUnavailableException;
 import cz.aron.search.relevance.RelevancePlan;
 
 /**
@@ -167,7 +171,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	}
 
 	@Override
-	public void indexApus(Collection<ApuDocument> documents) {
+	public List<RejectedDocument> indexApus(Collection<ApuDocument> documents) {
 		var indexQueries = new ArrayList<IndexQuery>(documents.size());
 		for (var document : documents) {
 			var iq = new IndexQuery();
@@ -177,9 +181,39 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 			iq.setSource("source");
 			indexQueries.add(iq);
 		}
-		if (!indexQueries.isEmpty()) {
-			operations.bulkIndex(indexQueries, IndexCoordinates.of("apu"));
+		if (indexQueries.isEmpty()) {
+			return List.of();
 		}
+		try {
+			operations.bulkIndex(indexQueries, IndexCoordinates.of("apu"));
+			return List.of();
+		} catch (BulkFailureException e) {
+			// a bulk request is not atomic: the items that did not fail are written
+			return rejectedDocuments(e);
+		} catch (DataAccessResourceFailureException e) {
+			throw new SearchIndexUnavailableException("Elasticsearch cannot be reached: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The failed items of a bulk write, when each failed for its own content: 400
+	 * is what Elasticsearch answers for a value the mapping cannot take or a term
+	 * too long to index. Any other status - 429 overloaded, 403 blocked by the
+	 * disk watermark, 503 no shard - is the cluster's state, and every document
+	 * would fail the same way.
+	 */
+	private static List<RejectedDocument> rejectedDocuments(BulkFailureException e) {
+		var rejected = new ArrayList<RejectedDocument>();
+		for (var failure : e.getFailedDocuments().entrySet()) {
+			Integer status = failure.getValue().status();
+			if (status == null || status != 400) {
+				throw new SearchIndexUnavailableException("Elasticsearch refused " + e.getFailedDocuments().size()
+						+ " documents, among them " + failure.getKey() + " with status " + status + ": "
+						+ failure.getValue().errorMessage(), e);
+			}
+			rejected.add(new RejectedDocument(failure.getKey(), failure.getValue().errorMessage()));
+		}
+		return rejected;
 	}
 
 	@Override

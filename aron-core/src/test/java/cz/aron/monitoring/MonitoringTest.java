@@ -122,6 +122,21 @@ class MonitoringTest extends AbstractTest {
 	}
 
 	@Test
+	void recordsTheIndexRejectedAreCounted() {
+		UUID uuid = UUID.randomUUID();
+		LocalDateTime now = LocalDateTime.now();
+		jdbcTemplate.update("INSERT INTO index_rejected(apu_uuid, reason, attempts, first_rejected_at, last_rejected_at,"
+				+ " next_attempt_at) VALUES (?, 'refused', 3, ?, ?, ?)", uuid, now.minusHours(2), now, now.plusHours(1));
+		try {
+			metrics.sample();
+
+			assertThat(gauge("aron.index.rejected_count")).isGreaterThanOrEqualTo(1);
+		} finally {
+			jdbcTemplate.update("DELETE FROM index_rejected WHERE apu_uuid = ?", uuid);
+		}
+	}
+
+	@Test
 	void transfagentBacklogIsTheAgeOfTheOldestDueRequest() {
 		UUID due = UUID.randomUUID();
 		UUID repeatedLater = UUID.randomUUID();

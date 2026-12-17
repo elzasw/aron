@@ -55,6 +55,7 @@ import org.apache.lucene.search.SortedNumericSortField;
 import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.store.AlreadyClosedException;
 import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
@@ -72,8 +73,10 @@ import cz.aron.search.Stemmers;
 import cz.aron.search.ApuSearchQuery;
 import cz.aron.search.ApuSearchResult;
 import cz.aron.search.FieldFilter;
+import cz.aron.search.RejectedDocument;
 import cz.aron.search.RelationDocument;
 import cz.aron.search.SearchIndex;
+import cz.aron.search.SearchIndexUnavailableException;
 import cz.aron.search.relevance.RelevancePlan;
 import jakarta.annotation.PreDestroy;
 
@@ -264,15 +267,24 @@ public class LuceneSearchIndex implements SearchIndex {
 	// --- write side ---------------------------------------------------------
 
 	@Override
-	public void indexApus(Collection<ApuDocument> documents) {
+	public List<RejectedDocument> indexApus(Collection<ApuDocument> documents) {
+		var rejected = new ArrayList<RejectedDocument>();
 		try {
 			for (var document : documents) {
-				apuWriter.updateDocument(new Term("uuid", document.getUuid()), toLuceneDocument(document));
+				try {
+					apuWriter.updateDocument(new Term("uuid", document.getUuid()), toLuceneDocument(document));
+				} catch (IllegalArgumentException e) {
+					// the document's own fault (an immense term, an inconsistent field): Lucene drops
+					// that document, keeps the one it replaced, and the writer goes on
+					rejected.add(new RejectedDocument(document.getUuid(), e.getMessage()));
+				}
 			}
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+			commitAndRefresh();
+		} catch (IOException | UncheckedIOException | AlreadyClosedException e) {
+			// the writer's own trouble - a full disk, a writer closed by an earlier fatal error
+			throw new SearchIndexUnavailableException("The embedded index cannot be written: " + e.getMessage(), e);
 		}
-		commitAndRefresh();
+		return rejected;
 	}
 
 	@Override
