@@ -22,3 +22,28 @@ server:
     # Compress the response only if the response size is at least 1KB
     min-response-size: 1024
 
+# Monitoring (doc/health-metrics.md). Actuator runs on a port of its own bound to
+# 127.0.0.1 - cz.aron.monitoring.ManagementPortListener resolves it at startup - so
+# these endpoints are never reachable through the portal's port. HEALTH_URL of the
+# deployment scripts is the readiness group: the startup has finished (search
+# bootstrap included), the database answers, the search index answers a search.
+# Transfagent is deliberately not part of health: readers are served without it.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          include: readinessState,db,searchIndex,diskSpace
+  health:
+    # checks the cluster rather than the index and reports DOWN under the embedded
+    # engine; the searchIndex contributor checks the index on either engine
+    elasticsearch:
+      enabled: false
+

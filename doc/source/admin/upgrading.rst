@@ -61,13 +61,16 @@ General procedure
      one stored in the index. When they differ — after a **reindex** entry, or
      after you changed ``types.yaml`` or ``search.content-locale`` — it logs ``Search configuration changed
      … rebuilding the search schema.``, drops the schema and reindexes every
-     record from the database. This runs after the application is ready, so
-     the portal answers meanwhile, with incomplete search results until
-     ``Search index bootstrap completed.`` is logged.
+     record from the database. This runs after the application has started,
+     so the portal answers meanwhile, with incomplete search results until
+     ``Search index bootstrap completed.`` is logged; its readiness check
+     (:ref:`monitoring`) reports it not ready until then.
    - A dirty set left behind by an interrupted synchronization is worked off
      (``Search index synchronized: …``).
 
-#. **Verify**: ``/actuator/health`` answers ``UP``, the portal opens, a search
+#. **Verify**: the readiness check answers ``UP`` (by default
+   ``http://127.0.0.1:8081/actuator/health/readiness`` on the server, see
+   :ref:`monitoring`), the portal opens, a search
    returns results, a record with digitized material shows its scan. Where the
    deployment discloses the version (``system.expose-version``),
    ``/api/v1/system/info`` names the one now running.
@@ -90,8 +93,28 @@ Steps of individual releases
 ============================
 
 A release that needs more than the general procedure has a section here, and
-the changelog entry marked **upgrade** links to it. So far no 2.0 release needs
-one.
+the changelog entry marked **upgrade** links to it.
+
+.. _upgrading-monitoring-port:
+
+From 2.0.0-RC-1: monitoring on a port of its own
+------------------------------------------------
+
+The monitoring endpoints leave the portal's port: instead of ``/actuator/**``
+next to the portal, they listen on a port of their own bound to ``127.0.0.1``
+— by default the first free port after ``server.port``, so ``8081``
+(:ref:`monitoring`).
+
+- Point health probes and monitoring tools at the new address, for a probe
+  ``http://127.0.0.1:8081/actuator/health/readiness``, or set
+  ``management.server.port`` to the port they already use.
+- A ``soap.port`` from ``server.port + 1`` to ``server.port + 10`` pushes the
+  monitoring port to the next free one. Move the SOAP port out of that range,
+  or set ``management.server.port``.
+- Remove ``management.health.elasticsearch.enabled: false`` if you set it for
+  the embedded engine: the health check now asks the search index itself, on
+  either engine.
+- A reverse-proxy rule restricting ``/actuator/**`` has nothing left to guard.
 
 .. _upgrading-from-old-portal:
 
@@ -106,8 +129,9 @@ migrated in place.
 
 **URLs.** The application no longer runs under a servlet context path. The old
 API stays at ``/api/aron/**`` unchanged, the new one is at ``/api/v1/**``, the
-web interface at the root, and the actuator moves from under ``/api/aron`` to
-``/actuator/**``. **Remove** ``server.servlet.context-path: /api/aron`` from
+web interface at the root, and the actuator leaves the public URLs: it moves
+from under ``/api/aron`` to a port of its own on ``127.0.0.1``
+(:ref:`monitoring`). **Remove** ``server.servlet.context-path: /api/aron`` from
 the ``application.yml`` you carry over: the portal adds that prefix to the old
 API itself, so keeping the setting would move it to ``/api/aron/api/aron``.
 Transfagent's ingest address changes from ``/api/aron/cxf/ft`` to

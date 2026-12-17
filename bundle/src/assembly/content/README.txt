@@ -23,6 +23,8 @@ Contents of this bundle
                         news.yaml, favoriteQueries.yaml   old interface only
                         images/                   record icons, home-page pictures
                         logo.svg, topImage.png    PLACEHOLDER branding
+  csc-metrics.json      the monitoring metrics with their meaning and default
+                        thresholds, read by the Lightcomp deployment scripts
   README.txt            this file
   LICENSE               license terms
 
@@ -100,9 +102,11 @@ Installation
    it from the installation directory - or pass the location explicitly with
    --spring.config.location.
 
-6) Check that it is running:
+6) Check that it is running - on the server itself, because the monitoring
+   endpoints listen only there, on the first free port after the portal's
+   (8081 with the default 8080; the port in use is logged at start):
 
-     http://localhost:8080/actuator/health
+     http://127.0.0.1:8081/actuator/health/readiness
 
    Then configure automatic startup as a service (systemd on Linux, a Windows
    service). The jar is an ordinary Spring Boot application; the upstream

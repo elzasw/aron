@@ -104,8 +104,21 @@ help-url: https://example.org/aron/help
 # port neobsluhuje nic jineho. Volitelna adresa omezi naslouchani na jedno
 # rozhrani (vnitrni sit).
 #soap:
-#  port: 8081
+#  port: 9081
 #  address: 10.0.0.5
+
+# Monitoring (Spring Boot Actuator: /actuator/health a /actuator/prometheus)
+# bezi na vlastnim portu, dostupnem jen z tohoto serveru (127.0.0.1) - na
+# portu portalu neni. Bez nastaveni se pouzije prvni volny port za
+# server.port (server.port + 1 az + 10; pri vychozim 8080 tedy 8081),
+# soap.port se preskoci. Pevny port nastavte, kdyz na nej miri monitorovaci
+# nastroj nebo skripty nasazeni a server.port neni vychozi; -1 monitoring
+# vypne. Endpointy nevyzaduji prihlaseni: adresu menite jen se zabezpecenim
+# portu jinymi prostredky.
+#management:
+#  server:
+#    port: 8081
+#    address: 127.0.0.1
 
 # ---------------------------------------------------------------------------
 # Vyhledavani
@@ -150,10 +163,3 @@ search:
   # konfigurace, takze zadny prepinac neni potreba. OFF je vypne cele
   # (vysledky se zobrazi nazvem a popisem) a usetri dotaz do databaze.
   #structured-results: AUTO
-
-# Pri engine: lucene neni Elasticsearch pripojen a jeho health indikator by
-# hlasil DOWN - actuator (/actuator/health) se tedy na ES nesmi ptat.
-#management:
-#  health:
-#    elasticsearch:
-#      enabled: false

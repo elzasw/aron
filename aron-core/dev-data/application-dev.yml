@@ -33,11 +33,6 @@ spring:
 search:
   engine: lucene
 
-management:
-  health:
-    elasticsearch:
-      enabled: false
-
 # The display model, the facets and the result layout are the SHARED Czech
 # defaults from distribution/config - the same files a release bundles. Dev mode
 # runs on them on purpose: the shipped defaults are then exercised on every dev

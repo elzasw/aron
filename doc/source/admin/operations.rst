@@ -96,26 +96,140 @@ Schema changes are applied automatically at startup via Liquibase; the upgrade
 procedure — what to back up, what to compare, what the first start does — is in
 :doc:`upgrading`.
 
+.. _monitoring:
+
 Monitoring
 ==========
 
-Spring Boot Actuator is available under ``/actuator`` (outside the ``/api``
-namespace):
+The portal reports its health and a few metrics through
+`Spring Boot Actuator <https://docs.spring.io/spring-boot/reference/actuator/index.html>`_,
+for a monitoring tool or the deployment scripts on the same server. The
+endpoints listen on a port of their own, bound to ``127.0.0.1``: they are never
+reachable through the portal's port or the reverse proxy.
 
-- ``/actuator/health`` — ``UP`` or ``DOWN``, suitable for probes. It is the
-  only endpoint exposed by default; others (metrics, info) are exposed with
-  Spring's ``management.endpoints.web.exposure.include``.
+Management port
+---------------
 
-On the embedded engine (``search.engine: lucene``) no Elasticsearch is
-connected, and its health check would report the whole application ``DOWN``.
-Such a deployment sets, as the shipped ``application.yml.template`` shows:
+``management.server.port`` decides where the endpoints listen:
+
+- Not set (default): the first free port after the portal's
+  (``server.port`` + 1, + 2, … up to + 10), skipping ``soap.port``. With the
+  default ``8080`` it is ``8081``. The port in use is logged at start
+  (``Management (actuator) port is not configured …, using 8081 on
+  127.0.0.1``). When no port in the range is free, the portal does not start.
+- Set: exactly that port. The portal does not start when the port equals
+  ``server.port`` or ``soap.port``, or another process already listens on it;
+  the log names the port.
+- ``-1``: the endpoints are switched off.
+
+Set the port explicitly when a monitoring tool needs a fixed address, for
+example when ``server.port`` is not ``8080`` or several portals run on one
+server:
 
 .. code-block:: yaml
 
    management:
-     health:
-       elasticsearch:
-         enabled: false
+     server:
+       port: 8081
+
+The URLs do not depend on ``server.servlet.context-path``: they are the same
+whether the portal runs at the root or under a subpath.
+
+.. warning::
+
+   The endpoints require no authentication; they are protected by being
+   reachable only from the server itself. To let a remote monitoring server
+   read them, change ``management.server.address`` and restrict access to the
+   port by other means (a firewall). Never publish the port to a public
+   network.
+
+Endpoints
+---------
+
+``http://127.0.0.1:8081/actuator/health/readiness``
+   Whether the portal can serve readers: the startup has finished — including
+   the search-index bootstrap, which may rebuild the index after an upgrade —
+   the database answers, the search index answers a search (on either engine)
+   and the disk is not full. HTTP 200 with ``UP``, otherwise 503; the body
+   names the state of each part. This is the address for a health probe.
+``http://127.0.0.1:8081/actuator/health``
+   The overall state, the parts above plus liveness.
+``http://127.0.0.1:8081/actuator/prometheus``
+   Metrics in the Prometheus format.
+
+Transfagent is deliberately not part of the health check: readers are served
+while the data feed is down. Its state is in the metrics below.
+
+Metrics
+-------
+
+Besides the standard metrics of the JVM, the HTTP server and the database
+connection pool, the portal publishes the values below. Ages are in seconds;
+``-1`` means there is nothing to measure or the value is not known yet. Values
+that need the database or the search engine are taken every 30 seconds in the
+background, so reading the metrics stays fast while either is unreachable —
+and the metrics show it. The suggested thresholds are the defaults of the
+monitoring profile; adjust them to the deployment.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 38 47 15
+
+   * - Metric (Prometheus)
+     - Meaning
+     - Alert
+   * - ``aron_db_last_success_age_seconds``
+     - Seconds since a connection from the pool last passed the database
+       check. Grows while the database is unreachable or the pool has no free
+       connection.
+     - > 300
+   * - ``aron_search_last_success_age_seconds``
+     - Seconds since the search index last answered a search. Grows while the
+       index cannot be searched (Elasticsearch down, for example).
+     - > 300
+   * - ``aron_index_dirty_oldest_age_seconds``
+     - How far the search index is behind the database: the age of the oldest
+       record still waiting to be written to it. Grows when writing the index
+       failed after an import, typically while Elasticsearch was unavailable;
+       search then shows outdated records. The next import or a restart works
+       the backlog off ("Index synchronization after an import" above).
+     - > 3600
+   * - ``aron_index_dirty_count``
+     - Entries waiting to be written to the search index.
+     -
+   * - ``aron_transfagent_request_pending_oldest_age_seconds``
+     - Age of the oldest request for a referenced entity that Transfagent has
+       not accepted yet. The portal sends them every minute, so a growing value
+       means Transfagent is not running or ``transformation-agent-url`` does not
+       point at it; the log shows ``Fail to send apu requests batch``.
+     - > 3600
+   * - ``aron_transfagent_request_pending_count``
+     - Requests waiting to be sent to Transfagent.
+     -
+   * - ``aron_import_running_seconds``
+     - How long the current import or withdrawal of data has been running.
+       While an import holds its lock, every further delivery fails with
+       ``Concurrent apu upload is running``; a restart releases it.
+     - > 7200
+   * - ``aron_import_failing_age_seconds``
+     - Seconds since imports began to fail; ``-1`` when the last one
+       succeeded. The log names the reason of each failed import.
+     - > 3600
+   * - ``aron_import_last_success_age_seconds``
+     - Seconds since an import last succeeded. Informational: days without a
+       delivery are normal.
+     -
+   * - ``disk_free_bytes``
+     - Free space on the file system of the working directory.
+     - < 10 GB
+   * - ``jvm_memory_usage_after_gc``
+     - Share of the long-lived heap still used after the last garbage
+       collection (``area="heap"``, ``pool="long-lived"``), 0 to 1.
+     - > 0.9
+
+The bundle ships the same list as ``csc-metrics.json`` — names, descriptions
+and default thresholds in the form the Lightcomp deployment scripts and the
+Customer Service Center read.
 
 Why a request failed
 ====================

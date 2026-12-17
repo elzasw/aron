@@ -80,14 +80,15 @@ URL layout
    * - ``/api/orders/**``
      - Not the portal's: the deployment's order service, published here by
        the reverse proxy where the portal offers orders (see below).
-   * - ``/actuator/**``
-     - Spring Boot Actuator (``/actuator/health``; see :doc:`operations`).
-       Intentionally outside the ``/api`` namespace.
    * - ``/cxf/**``
      - **Internal** SOAP interfaces used by Transfagent: ``/cxf/ft`` for data
        ingest (file transfer) and ``/cxf/management`` for withdrawing data it
        has published. Never expose them publicly; they can also be moved to a
        separate port, see below.
+
+The monitoring endpoints (health and metrics) are not on this port at all: they
+listen on a port of their own, reachable only from the server itself
+(:ref:`monitoring`).
 
 Reverse proxy and subpath deployment
 ====================================
@@ -108,7 +109,7 @@ private by the proxy rules below. A deployment can instead give them their own
 listener::
 
    soap:
-     port: 8081
+     port: 9081
      address: 10.0.0.5   # optional: bind to the internal interface only
 
 The split is then strict: ``/cxf/**`` is served **only** on ``soap.port``, and
@@ -117,11 +118,16 @@ that port serves **only** ``/cxf/**`` — no portal, no REST API, no actuator. W
 so a mistake in the proxy configuration cannot expose them. Unset ``soap.port``
 keeps the current behaviour, which is also what development uses.
 
-The endpoints keep their paths — ``http://host:8081/cxf/ft`` and
-``http://host:8081/cxf/management``. The one exception is a standalone subpath
+The endpoints keep their paths — ``http://host:9081/cxf/ft`` and
+``http://host:9081/cxf/management``. The one exception is a standalone subpath
 deployment (``server.servlet.context-path``): the paths carry that prefix on
 every port, exactly as they do today on the main one
-(``http://host:8081/aron/cxf/ft``).
+(``http://host:9081/aron/cxf/ft``).
+
+Choose the SOAP port outside ``server.port + 1`` to ``server.port + 10``: that
+is where the monitoring endpoints look for their own port. They skip the SOAP
+port, but the deployment scripts expect them on the first port of that range
+(:ref:`monitoring`).
 
 Proxy rules for a public deployment:
 
@@ -129,8 +135,6 @@ Proxy rules for a public deployment:
   Transfagent (ingest and data withdrawal), not part of the public API. With
   ``soap.port`` configured the proxy has nothing to block: the paths do not
   exist on the public port.
-- Decide explicitly whether ``/actuator/**`` is reachable from the outside;
-  in most deployments it should be restricted to the monitoring network.
 - Where the portal offers orders (``webResources.order``, set in the shipped
   template), publish the deployment's order service at ``/api/orders``,
   ahead of the rule forwarding the rest of ``/api`` to the portal (see

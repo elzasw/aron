@@ -84,10 +84,10 @@ application.yml
    * - ``help-url``
      - Required. The help page: the target of the default menu's HELP item
        and of a configured HELP item without its own ``url``.
-   * - ``management.health.elasticsearch.enabled``
-     - ``false`` on the embedded engine (``search.engine: lucene``);
-       otherwise ``/actuator/health`` reports ``DOWN`` (see
-       :doc:`operations`).
+   * - ``management.server.port``, ``management.server.address``
+     - Optional. The port of the monitoring endpoints and the address they
+       listen on: by default the first free port after ``server.port`` on
+       ``127.0.0.1``; ``-1`` switches them off (see :ref:`monitoring`).
    * - ``import.input-dir``
      - Optional input-directory import — a file-based alternative to the
        Transfagent upload (see :doc:`operations`). Unset = off.

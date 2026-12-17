@@ -30,10 +30,14 @@ search:
 import:
   input-dir: ./src/test/resources/test-config/import
 
+# @SpringBootTest turns metrics export off; MonitoringTest asserts the Prometheus
+# series the shipped csc-metrics.json selects, so the suite turns it back on here
+# rather than with @AutoConfigureObservability, which would fork a context
 management:
-  health:
-    elasticsearch:
-      enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 types-config: ./src/test/resources/test-config/types.yaml
 transformation-agent-url: "http://localhost:8088/ws/ApuTransformManager"

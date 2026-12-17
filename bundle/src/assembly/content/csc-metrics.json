@@ -1,0 +1,149 @@
+{
+  "$schema": "https://csc.lightcomp.com/schema/metrics-profile/v1.json",
+  "schemaVersion": "1.0",
+  "product": "aron",
+  "defaultLanguage": "en",
+  "appliesFromVersion": "2.0.0",
+  "metrics": [
+    {
+      "key": "aron.db.last_success_age_seconds",
+      "name": { "en": "Time since the last successful database check", "cs": "Čas od poslední úspěšné kontroly databáze" },
+      "description": {
+        "en": "Seconds since a connection from the pool last passed the database check, taken every 30 s. Grows while the database is unreachable or the pool has no free connection.",
+        "cs": "Počet sekund od chvíle, kdy spojení z poolu naposledy prošlo kontrolou databáze (každých 30 s). Roste, když je databáze nedostupná nebo v poolu není volné spojení."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 300 },
+      "source": { "metric": "aron_db_last_success_age_seconds" }
+    },
+    {
+      "key": "aron.search.last_success_age_seconds",
+      "name": { "en": "Time since the search index last answered", "cs": "Čas od poslední odpovědi vyhledávacího indexu" },
+      "description": {
+        "en": "Seconds since the search index last answered a minimal search, tried every 30 s on either engine (Elasticsearch or the embedded one). Grows while the index cannot be searched. -1 until the portal has started.",
+        "cs": "Počet sekund od chvíle, kdy vyhledávací index naposledy odpověděl na minimální dotaz (zkouší se každých 30 s, pro Elasticsearch i vestavěný index). Roste, dokud v indexu nelze vyhledávat. -1, dokud portál nenastartuje."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 300 },
+      "source": { "metric": "aron_search_last_success_age_seconds" }
+    },
+    {
+      "key": "aron.index.dirty_oldest_age_seconds",
+      "name": { "en": "Search index lag", "cs": "Zpoždění vyhledávacího indexu" },
+      "description": {
+        "en": "Age of the oldest record whose search document still has to be updated after an import; -1 when the index is up to date. Grows when updating the index failed after an import (for example while Elasticsearch was down): search then shows outdated records until the next import or a restart.",
+        "cs": "Stáří nejstaršího záznamu, jehož dokument ve vyhledávacím indexu ještě čeká na aktualizaci po importu; -1, když je index aktuální. Roste, když aktualizace indexu po importu selhala (např. při nedostupném Elasticsearch): vyhledávání pak až do dalšího importu nebo restartu ukazuje zastaralé záznamy."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 3600 },
+      "source": { "metric": "aron_index_dirty_oldest_age_seconds" }
+    },
+    {
+      "key": "aron.index.dirty_count",
+      "name": { "en": "Records waiting for the search index", "cs": "Záznamy čekající na vyhledávací index" },
+      "description": {
+        "en": "Entries waiting to be written to the search index (a record may be counted more than once). Shows how far behind the index is; the lag is what alerts.",
+        "cs": "Počet položek čekajících na zápis do vyhledávacího indexu (záznam může být započten víckrát). Ukazuje, jak daleko je index pozadu; upozorňuje zpoždění."
+      },
+      "unit": "count",
+      "type": "gauge",
+      "monitored": false,
+      "source": { "metric": "aron_index_dirty_count" }
+    },
+    {
+      "key": "aron.transfagent.request_pending_oldest_age_seconds",
+      "name": { "en": "Oldest request not accepted by Transfagent", "cs": "Nejstarší požadavek nepřevzatý Transfagentem" },
+      "description": {
+        "en": "Age of the oldest request for a referenced entity that Transfagent has not accepted yet; -1 when none waits. Requests are sent every 60 s, so a growing value means Transfagent cannot be reached (down, wrong transformation-agent-url) or refuses them.",
+        "cs": "Stáří nejstaršího požadavku na odkazovanou entitu, který Transfagent dosud nepřevzal; -1, když žádný nečeká. Požadavky se odesílají každých 60 s, rostoucí hodnota tedy znamená, že Transfagent není dostupný (neběží, chybná transformation-agent-url) nebo požadavky odmítá."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 3600 },
+      "source": { "metric": "aron_transfagent_request_pending_oldest_age_seconds" }
+    },
+    {
+      "key": "aron.transfagent.request_pending_count",
+      "name": { "en": "Requests waiting for Transfagent", "cs": "Požadavky čekající na Transfagent" },
+      "description": {
+        "en": "Requests for referenced entities that Transfagent has not accepted yet. The age of the oldest one is what alerts.",
+        "cs": "Počet požadavků na odkazované entity, které Transfagent dosud nepřevzal. Upozorňuje stáří nejstaršího z nich."
+      },
+      "unit": "count",
+      "type": "gauge",
+      "monitored": false,
+      "source": { "metric": "aron_transfagent_request_pending_count" }
+    },
+    {
+      "key": "aron.import.running_seconds",
+      "name": { "en": "Duration of the running import", "cs": "Doba běžícího importu" },
+      "description": {
+        "en": "Seconds the longest running import or withdrawal of data has been going; -1 when none runs. An import that does not end blocks every further delivery from Transfagent.",
+        "cs": "Počet sekund, po které běží nejdelší probíhající import nebo odvolání dat; -1, když žádný neběží. Import, který neskončí, blokuje všechna další doručení z Transfagentu."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 7200 },
+      "source": { "metric": "aron_import_running_seconds" }
+    },
+    {
+      "key": "aron.import.failing_age_seconds",
+      "name": { "en": "Time imports have been failing", "cs": "Doba, po kterou importy selhávají" },
+      "description": {
+        "en": "Seconds since imports from Transfagent began to fail; -1 when the last one succeeded. One failed delivery followed by a good one does not alert; deliveries that keep failing do.",
+        "cs": "Počet sekund od chvíle, kdy importy z Transfagentu začaly selhávat; -1, když poslední proběhl úspěšně. Jedno chybné doručení, po kterém přijde úspěšné, neupozorňuje; trvale selhávající doručení ano."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 3600 },
+      "source": { "metric": "aron_import_failing_age_seconds" }
+    },
+    {
+      "key": "aron.import.last_success_age_seconds",
+      "name": { "en": "Time since the last successful import", "cs": "Čas od posledního úspěšného importu" },
+      "description": {
+        "en": "Seconds since an import last succeeded; -1 when none has since the start. Informational only: days without a delivery are normal.",
+        "cs": "Počet sekund od posledního úspěšného importu; -1, když od startu žádný neproběhl. Jen pro informaci: dny bez doručení dat jsou běžné."
+      },
+      "unit": "s",
+      "type": "gauge",
+      "monitored": false,
+      "source": { "metric": "aron_import_last_success_age_seconds" }
+    },
+    {
+      "key": "disk.free_bytes",
+      "name": { "en": "Free disk space", "cs": "Volné místo na disku" },
+      "description": {
+        "en": "Free space on the file system of the working directory, which holds the stored files, the tiles and the embedded index in the default layout.",
+        "cs": "Volné místo na souborovém systému pracovního adresáře, kde jsou ve výchozím rozložení uložené soubory, dlaždice a vestavěný index."
+      },
+      "unit": "bytes",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "below", "level": 10737418240 },
+      "source": { "metric": "disk_free_bytes" }
+    },
+    {
+      "key": "jvm.memory.usage_after_gc",
+      "name": { "en": "Heap usage after GC", "cs": "Zaplnění haldy po GC" },
+      "description": {
+        "en": "Share of the long-lived heap pool still used after the last garbage collection, 0 to 1. A value staying near 1 means the heap is too small or memory leaks; the application will soon fail with OutOfMemoryError.",
+        "cs": "Podíl dlouhodobé části haldy, která zůstala obsazená po posledním úklidu paměti (GC), 0 až 1. Hodnota trvale blízko 1 znamená malou haldu nebo únik paměti; aplikaci brzy hrozí OutOfMemoryError."
+      },
+      "unit": "ratio",
+      "type": "gauge",
+      "monitored": true,
+      "threshold": { "direction": "above", "level": 0.9 },
+      "source": { "metric": "jvm_memory_usage_after_gc", "labels": { "area": "heap", "pool": "long-lived" } }
+    }
+  ]
+}

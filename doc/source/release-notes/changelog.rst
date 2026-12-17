@@ -24,6 +24,18 @@ Unreleased
   which the reverse proxy must publish at ``/api/orders``. ``order.yaml`` says
   which records offer "Order" (``itemTypes``, ``rules``) and may hand a sent
   order over to another application (``commitUrl``); see :ref:`orders`.
+- New: monitoring - a readiness check of the database and of the search index
+  on either engine, and metrics at ``/actuator/prometheus``: how long since
+  the database and the search index last answered, how far the index is
+  behind the database, the oldest request Transfagent has not accepted, and
+  the state of the imports. The bundle ships their definitions and default
+  thresholds as ``csc-metrics.json``; see :ref:`monitoring`.
+- Changed **config** **upgrade**: monitoring - the actuator endpoints moved
+  from ``/actuator/**`` on the portal's port to a port of their own bound to
+  ``127.0.0.1``: ``management.server.port``, by default the first free port
+  after ``server.port`` (``8081``). Health probes and monitoring tools need
+  the new address; ``management.health.elasticsearch.enabled`` is no longer
+  needed. See :ref:`upgrading-monitoring-port`.
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per

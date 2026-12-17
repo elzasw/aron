@@ -3,6 +3,7 @@ package cz.aron.integration;
 import org.springframework.stereotype.Service;
 
 import cz.aron.ft.handling.TransferType;
+import cz.aron.monitoring.ImportActivity;
 import cz.aron.search.IndexSynchronizer;
 import cz.aron.service.IdService;
 
@@ -28,13 +29,15 @@ public class ImportDataProcessingService {
     private final DaoInputProcessor daoInputProcessor;
     private final IdService idService;
     private final IndexSynchronizer indexSynchronizer;
-    
+    private final ImportActivity importActivity;
+
     public ImportDataProcessingService(ApuProcessor apuProcessor, DaoInputProcessor daoInputProcessor, IdService idService,
-            IndexSynchronizer indexSynchronizer) {
+            IndexSynchronizer indexSynchronizer, ImportActivity importActivity) {
     	this.apuProcessor = apuProcessor;
     	this.daoInputProcessor = daoInputProcessor;
 		this.idService = idService;
 		this.indexSynchronizer = indexSynchronizer;
+		this.importActivity = importActivity;
     }
 
     public void processData(Path path, TransferType transferType) {
@@ -45,11 +48,12 @@ public class ImportDataProcessingService {
                 if (!apuLock.tryLock()) {
                     throw new RuntimeException("Concurrent apu upload is running");
                 }
-                idService.initMetadataIds();
-                try {
+                try (var run = importActivity.start()) {
+                    idService.initMetadataIds();
                     apuProcessor.processApuAndFiles(apuFilePath, filesMap);
                     // the import committed on the line above; the index follows it, under the same lock
                     indexSynchronizer.synchronize();
+                    run.succeeded();
                 } finally {
                     apuLock.unlock();
                 }                
@@ -66,8 +70,9 @@ public class ImportDataProcessingService {
                 if (!daoLock.tryLock()) {
                     throw new RuntimeException("Concurrent dao upload is running");
                 }
-                try {
+                try (var run = importActivity.start()) {
                     daoInputProcessor.processDaoAndFiles(metadata, filesMap);
+                    run.succeeded();
                 } finally {
                     daoLock.unlock();
                 }
@@ -88,7 +93,7 @@ public class ImportDataProcessingService {
         if (!apuLock.tryLock()) {
             throw new RuntimeException("Concurrent apu upload is running");
         }
-        try {
+        try (var run = importActivity.start()) {
             int deleted = 0;
             for (UUID uuid : apuSourceUuids) {
                 if (apuProcessor.deleteApuSource(uuid)) {
@@ -98,6 +103,7 @@ public class ImportDataProcessingService {
             if (deleted > 0) {
                 indexSynchronizer.synchronize();
             }
+            run.succeeded();
             return deleted;
         } finally {
             apuLock.unlock();
