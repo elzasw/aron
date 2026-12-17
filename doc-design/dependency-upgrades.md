@@ -31,40 +31,31 @@ Steps 1–5 stay within the current version lines, carry little risk, and also
 suit a 2.0.x release branch. Every step a deployment can notice adds its
 changelog entry in the same commit (CLAUDE.md, "Documentation").
 
-### 1. file-transfer 2.2 together with CXF 4.1.10
+### 1. Confirm a delivery from Transfagent on CXF 4.1
 
-- **file-transfer 2.0 → 2.2.** 2.2 no longer brings a logging binding.
-  `slf4j-reload4j` + `reload4j` is a second SLF4J provider next to Logback:
-  Logback wins only by classpath order, and if reload4j won instead, Spring
-  Boot would refuse to start. 2.2 also no longer brings Jetty 12, which ARON
-  never used because the endpoint is published on our own CXF servlet bus.
-- **CXF 4.0.0 → 4.1.10, in the same commit.** 2.2 is built on CXF 4.1.10, and
-  every `org.apache.cxf` artifact must be on 4.1.x. Taking 2.2 without this
-  change mixes CXF 4.0.0 (the two artifacts declared here) with 4.1.10
-  (`cxf-rt-features-logging` from the library). CXF 4.0.x is end of life:
-  advisories published in 2026 are fixed only in 4.1.x and 4.2.x. 4.0.0 is also
-  affected by
-  [CVE-2025-23184](https://cxf.apache.org/security-advisories.data/CVE-2025-23184.txt),
-  a denial of service through the temporary files of large messages, which is
-  the file-transfer upload path.
-- **Import `org.apache.cxf:cxf-bom` (`${cxf.version}`)** into the root
-  `dependencyManagement` instead of pinning the two artifacts. That way no CXF
-  module arriving transitively can drift to another version again.
-  `cxf-codegen-plugin` keeps `${cxf.version}`.
-- **Done when:** the runtime dependency tree of `aron-core` contains no
-  `reload4j`, `slf4j-reload4j`, `org.eclipse.jetty` or
-  `cxf-rt-transports-http-jetty`, and has exactly one CXF version. The SOAP
-  tests (`SoapPortServingTest`, `ApuManagementTest`) pass, and a transfer from
-  Transfagent succeeds against a test deployment.
-- **Changelog:** `Fixed`, CXF security fixes (CVE-2025-23184).
+The portal runs CXF 4.1.10 with file-transfer 2.2. The suite covers the SOAP
+endpoints but performs no upload through `/cxf/ft`. Confirm one delivery from
+Transfagent to a test deployment: Transfagent's own file-transfer client may be
+on an older CXF line, and the SOAP/MTOM traffic between the two lines is what
+this checks. Delete this step once a delivery has gone through.
+
+A test that uploads through `/cxf/ft` with file-transfer's own client would
+cover this path permanently: the suite's server listens on a real port, and
+the client needs nothing beyond ARON's classpath.
 
 ### 2. Spring Boot 3.5.11 → 3.5.16
 
 This is the last OSS release of 3.5. It brings Spring Framework 6.2.19,
 Tomcat 10.1.55, Hibernate 6.6.53, Jackson 2.21.4 and PostgreSQL JDBC 42.7.11.
-It is a bridge only: nothing comes after it. If Boot 4 is delayed, override
-managed versions whose own line is still maintained, such as PostgreSQL JDBC
-(42.7.15) and Hibernate 6.6 (6.6.59).
+It is a bridge only: nothing comes after it.
+
+Boot 3.5 (3.5.16 included) still manages `commons-lang3` 3.17.0, which is
+affected by CVE-2025-48924 (fixed in 3.18.0). It overrides the 3.22.0 that
+file-transfer 2.2 declares. Set the `commons-lang3.version` property to 3.22.0
+until Boot 4, which manages 3.21.0.
+
+If Boot 4 is delayed, override other managed versions whose own line is still
+maintained, such as PostgreSQL JDBC (42.7.15) and Hibernate 6.6 (6.6.59).
 
 ### 3. Replace springdoc with `swagger-annotations-jakarta`
 

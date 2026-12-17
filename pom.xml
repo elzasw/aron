@@ -79,7 +79,9 @@
 		<!-- declared so -DskipTests also reaches the UI test execution (aron-ui) -->
 		<skipTests>false</skipTests>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<cxf.version>4.0.0</cxf.version>
+		<!-- The line file-transfer is built on: every org.apache.cxf artifact must
+		     be on it (the cxf-bom import below keeps the transitive ones there). -->
+		<cxf.version>4.1.10</cxf.version>
 		<!-- TypeSpec / frontend toolchain (csc pattern): the build installs its own
 		     Node into <module>/.node - no Node/npm needed on the host. Vite 6 needs
 		     require(esm) support, available from Node 20.19/22.12. TypeSpec pinned to
@@ -95,7 +97,7 @@
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<!-- Internal artifact; resolves from the LightComp Maven repository
 		     (mvn.lightcomp.cz, configured as a mirror in settings.xml / on CI). -->
-		<file-transfer.version>2.0</file-transfer.version>
+		<file-transfer.version>2.2</file-transfer.version>
 		<!-- Current line. Discriminated inheritance reaches the generators in the
 		     parent-only-property shape they all handle; subtypes mark the
 		     discriminator @invisible(Lifecycle) in main.tsp, so no post-processing
@@ -125,15 +127,15 @@
 				<artifactId>springdoc-openapi-starter-common</artifactId>
 				<version>${springdoc.version}</version>
 			</dependency>
+			<!-- All CXF modules, including those that arrive transitively
+			     (cxf-rt-features-logging through file-transfer), resolve to one
+			     version: mixed CXF versions in one runtime are unsupported. -->
 			<dependency>
 				<groupId>org.apache.cxf</groupId>
-				<artifactId>cxf-rt-frontend-jaxws</artifactId>
+				<artifactId>cxf-bom</artifactId>
 				<version>${cxf.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.apache.cxf</groupId>
-				<artifactId>cxf-rt-transports-http</artifactId>
-				<version>${cxf.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.google.guava</groupId>

@@ -84,6 +84,12 @@ Unreleased
   portal, nothing said why a request failed. Every refused request now logs
   its reason as a ``WARN``; :doc:`../admin/operations` ("Why a request
   failed") names the loggers to quiet (10405).
+- Fixed: Transfagent interface - the bundled Apache CXF moved from 4.0.0 to
+  4.1.10, a line that still receives security fixes. 4.0.0 was affected by
+  CVE-2025-23184, among others: a denial of service through the temporary
+  files of large messages, which is how deliveries arrive. The portal also no
+  longer contains a second logging library (reload4j) and an unused Jetty
+  server, both brought in by the file-transfer library. Nothing to configure.
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per
