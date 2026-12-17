@@ -1,4 +1,4 @@
-# Dev mode (doc/search-port.md, S5): the whole stack with ZERO external services -
+# Dev mode (doc-design/search-port.md, S5): the whole stack with ZERO external services -
 # in-memory H2 (real Liquibase changelog) + embedded Lucene search engine + sample
 # data imported through the real import mechanism at startup (import.input-dir).
 #

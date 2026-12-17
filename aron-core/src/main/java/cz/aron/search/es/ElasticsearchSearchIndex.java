@@ -62,7 +62,7 @@ import cz.aron.search.relevance.RelevancePlan;
 
 /**
  * Elasticsearch adapter of the search port - the production engine (see
- * doc/search-port.md and PLAN.md D-1). Owns the historical document layout
+ * doc-design/search-port.md and PLAN.md D-1). Owns the historical document layout
  * ({@link IndexedApu} fixed fields + dynamic values from types.yaml), the
  * settings/mappings creation, and the indexed-fields CRC stored in the "apu"
  * index {@code _meta}.
@@ -531,7 +531,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 		return Query.of(q -> q.bool(any.build()));
 	}
 
-	/** Mechanical translation of one planned clause (doc/search-relevance.md §4.7). */
+	/** Mechanical translation of one planned clause (doc-design/search-relevance.md §4.7). */
 	private static Query clauseQuery(RelevancePlan.Clause clause, boolean boosted) {
 		Float boost = boosted ? clause.weight() : null;
 		return switch (clause.kind()) {

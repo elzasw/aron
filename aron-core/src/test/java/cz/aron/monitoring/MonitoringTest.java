@@ -27,7 +27,7 @@ import cz.aron.AbstractTest;
 import io.micrometer.core.instrument.MeterRegistry;
 
 /**
- * What the deployment scripts read (doc/health-metrics.md): the readiness group
+ * What the deployment scripts read (doc-design/health-metrics.md): the readiness group
  * behind their HEALTH_URL, and the Prometheus series the shipped
  * {@code csc-metrics.json} selects. In the suite Actuator stays on the server port -
  * {@link ManagementPortListener} is registered by {@code Application.main} only.

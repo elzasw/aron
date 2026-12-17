@@ -17,7 +17,7 @@ import org.springframework.core.env.MapPropertySource;
  * Gives the management (Actuator) server a port of its own, bound to the loopback
  * interface, before the application context starts. The monitoring endpoints serve
  * the deployment scripts on the same host and never share the port that serves
- * readers and the REST APIs (doc/health-metrics.md).
+ * readers and the REST APIs (doc-design/health-metrics.md).
  * <p>
  * {@code management.server.port} not set: the first free port from
  * {@code server.port + 1} up to {@code server.port + 10}, logged; none free stops

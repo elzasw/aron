@@ -16,7 +16,7 @@ import cz.aron.api.rest.model.Params;
  * </ul>
  * Deliberately separate from the engine-neutral search port
  * ({@code cz.aron.search.SearchIndex}): the port's query model stays minimal and
- * new-API-shaped (doc/search-port.md) and must not grow to carry the whole old
+ * new-API-shaped (doc-design/search-port.md) and must not grow to carry the whole old
  * API.
  */
 public interface OldApiSearch {

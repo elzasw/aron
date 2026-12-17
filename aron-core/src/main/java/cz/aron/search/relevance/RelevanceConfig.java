@@ -6,7 +6,7 @@ import cz.aron.domain.facets.dto.RelevanceFieldWeightsDto;
 import cz.aron.domain.facets.dto.RelevanceSettingsDto;
 
 /**
- * Resolved relevance configuration (doc/search-relevance.md §4.2/§4.3):
+ * Resolved relevance configuration (doc-design/search-relevance.md §4.2/§4.3):
  * built-in default weights overlaid with the deployment's {@code relevance:}
  * section of searchConfig.yaml. Field names are physical index fields -
  * logical item-type codes are resolved by the caller before construction.

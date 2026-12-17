@@ -2,7 +2,7 @@
 
 Design for field-weighted relevance ranking, user-selectable result ordering and
 bounded query cost in the new API (`/api/v1/apu/search`). Companion to
-`doc/search-port.md`, which owns the port itself; this document owns what the
+`doc-design/search-port.md`, which owns the port itself; this document owns what the
 port's read side *ranks* and *orders*, and — normatively, in §5 — what search
 behavior users and administrators may rely on.
 
@@ -472,7 +472,7 @@ engine-free so it can be unit-tested without an engine:
   `GATE` clauses go to ES `bool.filter` / Lucene `Occur.FILTER`.
 - `ApuSearchQuery` gains only the extra `SortMode` values — the port's query
   model stays minimal and new-API-shaped, per the standing rule in
-  `doc/search-port.md`.
+  `doc-design/search-port.md`.
 
 ### 4.8 Observability
 
@@ -617,6 +617,6 @@ Fourth round (2026-08-24):
   (R-2) covers the common typo case indirectly.
 - **Result highlighting** ("why did this match" snippets) — a natural follow-up
   both engines support; deliberately deferred, not part of this design.
-- **Hibernate Search** — rejected in `doc/search-port.md` §6; not reopened here.
+- **Hibernate Search** — rejected in `doc-design/search-port.md` §6; not reopened here.
 - **`searchAfter` cursor paging** and **grouped per-type overview blocks** —
   separate later items, not needed for this design.

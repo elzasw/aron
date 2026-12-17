@@ -227,7 +227,7 @@
         </createTable>
     </changeSet>
 
-    <!-- Index synchronization (doc/search-port.md section 12): the import writes the
+    <!-- Index synchronization (doc-design/search-port.md section 12): the import writes the
          search index after its commit, from the database. index_dirty is the set of
          documents whose index state must be re-derived: a row means "make the index
          reflect the database for this record" - index it if its row exists, delete its
@@ -274,7 +274,7 @@
         </createIndex>
     </changeSet>
 
-    <!-- Records the search index rejected (IndexSynchronizer, doc/search-port.md section 12):
+    <!-- Records the search index rejected (IndexSynchronizer, doc-design/search-port.md section 12):
          a record whose document the engine refuses, or whose document cannot be built,
          leaves index_dirty for this table, so it no longer holds up the records behind
          it. It is retried at next_attempt_at, at once when it is marked dirty again,

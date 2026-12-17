@@ -16,7 +16,7 @@ import cz.aron.search.relevance.RelevanceConfig;
 import cz.aron.search.relevance.RelevanceQueryPlanner;
 
 /**
- * Contract of the search port that EVERY adapter must fulfil (doc/search-port.md
+ * Contract of the search port that EVERY adapter must fulfil (doc-design/search-port.md
  * §3.5): the embedded Lucene adapter runs it in the default suite
  * (LuceneSearchIndexTest), the Elasticsearch adapter under the opt-in es-it
  * profile (*IT). Only behavior both engines share belongs here — engine
@@ -120,7 +120,7 @@ public abstract class SearchIndexContractTest {
 		assertThat(index.search(ApuSearchQuery.fulltext("neexistuje")).total()).isZero();
 	}
 
-	// --- behavior specification (doc/search-relevance.md §5) -----------------
+	// --- behavior specification (doc-design/search-relevance.md §5) -----------------
 
 	@Test
 	void everyQueryWordMustMatchRegardlessOfOrder() {

@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * The optional {@code relevance:} section of searchConfig.yaml - the query-side
- * ranking weights (doc/search-relevance.md §4.3). Every key is optional; the
+ * ranking weights (doc-design/search-relevance.md §4.3). Every key is optional; the
  * built-in defaults apply to anything unset, so a deployment without the
  * section still ranks sensibly. Changes take effect after a restart, no
  * reindex.

@@ -56,7 +56,7 @@ public class ApuDocument {
 	private final List<String> nameVariantsExactFolded = new ArrayList<>();
 	/**
 	 * Display labels of every resolved APU_REF item - the combined
-	 * reference-labels scoring field (doc/search-relevance.md §4.2). ONE field
+	 * reference-labels scoring field (doc-design/search-relevance.md §4.2). ONE field
 	 * however many reference item types the display model declares, so the tier
 	 * costs two clauses instead of a pair per {@code ~LABEL} field.
 	 */

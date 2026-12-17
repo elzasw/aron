@@ -42,7 +42,7 @@ class LuceneSearchIndexTest extends SearchIndexContractTest {
 	 * bootstrap decides that from the stored schema CRC, so reporting none is how
 	 * the layout version asks for the rebuild - and bumping that version is the
 	 * only thing that protects an existing embedded index from a change like the
-	 * dating intervals (doc/search-port.md §11).
+	 * dating intervals (doc-design/search-port.md §11).
 	 */
 	@Test
 	void aPersistedIndexOfAnotherLayoutReportsNoSchema(@TempDir Path directory) throws Exception {

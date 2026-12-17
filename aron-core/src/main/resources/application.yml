@@ -28,7 +28,7 @@ server:
     # Compress the response only if the response size is at least 1KB
     min-response-size: 1024
 
-# Monitoring (doc/health-metrics.md). Actuator runs on a port of its own bound to
+# Monitoring (doc-design/health-metrics.md). Actuator runs on a port of its own bound to
 # 127.0.0.1 - cz.aron.monitoring.ManagementPortListener resolves it at startup - so
 # these endpoints are never reachable through the portal's port. HEALTH_URL of the
 # deployment scripts is the readiness group: the startup has finished (search

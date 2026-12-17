@@ -81,7 +81,7 @@ import cz.aron.search.relevance.RelevancePlan;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Embedded Lucene adapter of the search port (doc/search-port.md): a supported
+ * Embedded Lucene adapter of the search port (doc-design/search-port.md): a supported
  * engine for small/ES-less deployments, and the engine of tests and dev mode.
  * Elasticsearch is Lucene inside, so analysis behavior (tokenization, lowercase,
  * ASCII folding) matches the production ES adapter by construction rather than
@@ -145,7 +145,7 @@ public class LuceneSearchIndex implements SearchIndex {
 		@Override
 		public int getPositionIncrementGap(String fieldName) {
 			// ES's default gap for multi-valued text: phrases never match across
-			// two values of allText (doc/search-relevance.md §4.1)
+			// two values of allText (doc-design/search-relevance.md §4.1)
 			return 100;
 		}
 	}
@@ -358,7 +358,7 @@ public class LuceneSearchIndex implements SearchIndex {
 	/**
 	 * Full deterministic sort chain of a mode: primary key, then nameSort, then
 	 * the uuid tie-break; documents without the sorted value (no name, no
-	 * dating) sort last in either direction (doc/search-relevance.md §4.4).
+	 * dating) sort last in either direction (doc-design/search-relevance.md §4.4).
 	 */
 	private static Sort sortFor(ApuSearchQuery.SortMode mode) {
 		var uuid = new SortField("uuid", SortField.Type.STRING);
@@ -623,7 +623,7 @@ public class LuceneSearchIndex implements SearchIndex {
 		return any.build();
 	}
 
-	/** Mechanical translation of one planned clause (doc/search-relevance.md §4.7). */
+	/** Mechanical translation of one planned clause (doc-design/search-relevance.md §4.7). */
 	private Query clauseQuery(RelevancePlan.Clause clause, boolean boosted) throws IOException {
 		Query query = switch (clause.kind()) {
 			case TERM -> new TermQuery(new Term(clause.field(), clause.text()));

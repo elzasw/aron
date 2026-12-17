@@ -8,7 +8,7 @@ import java.util.Map;
 public class FacetsConfigDto {
     private List<FacetConfigDto> facets = new ArrayList<>();
 
-    /** Optional query-side relevance weights (doc/search-relevance.md §4.3). */
+    /** Optional query-side relevance weights (doc-design/search-relevance.md §4.3). */
     private RelevanceSettingsDto relevance;
 
     /** Optional order of a section's results without a query: APU type -> sort mode. */

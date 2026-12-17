@@ -17,7 +17,7 @@
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 		<!-- /actuator/prometheus on the management port: the health gauges the
-		     deployment scripts report to CSC (doc/health-metrics.md) -->
+		     deployment scripts report to CSC (doc-design/health-metrics.md) -->
 		<dependency>
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
@@ -28,7 +28,7 @@
 			<artifactId>spring-boot-starter-data-elasticsearch</artifactId>
 		</dependency>
 		<!-- Embedded search engine (search.engine=lucene): small/ES-less deployments,
-		     tests and dev mode. See doc/search-port.md. -->
+		     tests and dev mode. See doc-design/search-port.md. -->
 		<dependency>
 			<groupId>org.apache.lucene</groupId>
 			<artifactId>lucene-core</artifactId>
@@ -299,7 +299,7 @@
 
 	<profiles>
 		<!--
-		  Dev mode (doc/search-port.md, S5): `mvn spring-boot:run -Pdev` runs the
+		  Dev mode (doc-design/search-port.md, S5): `mvn spring-boot:run -Pdev` runs the
 		  whole stack with zero external services. The dev configuration is NOT
 		  packaged - it lives in dev-data/application-dev.yml and is supplied at
 		  runtime, like any other deployment configuration of this
@@ -325,7 +325,7 @@
 			</build>
 		</profile>
 		<!--
-		  Optional Elasticsearch integration tests (see doc/search-port.md, S4).
+		  Optional Elasticsearch integration tests (see doc-design/search-port.md, S4).
 		  Activation: mvn verify -Pes-it
 		  Starts the OFFICIAL Elasticsearch distribution as a local process on port
 		  19200 (downloaded automatically and cached - no local installation, no
@@ -337,7 +337,7 @@
 			<id>es-it</id>
 			<build>
 				<plugins>
-					<!-- Own ES launcher (doc/search-port.md, S4): download (cached in
+					<!-- Own ES launcher (doc-design/search-port.md, S4): download (cached in
 					     ~/.m2/es-cache) and extract the official distribution, start on
 					     port 19200 with a pidfile, stop after the ITs. Engine-agnostic by
 					     design - the same pattern will serve OpenSearch if ever needed.

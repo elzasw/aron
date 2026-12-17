@@ -4,7 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Port of the search engine (see doc/search-port.md). Adapters:
+ * Port of the search engine (see doc-design/search-port.md). Adapters:
  * {@code cz.aron.search.es} (Elasticsearch - the default production engine,
  * required while the old API lives) and {@code cz.aron.search.lucene} (embedded
  * Lucene - small/ES-less deployments, tests and dev mode; serves the new API

@@ -12,7 +12,7 @@ implementation started.
 > §7 onwards is the decision log of what followed, newest last: the old-API
 > seam, the read side's growth, the import ↔ index synchronization, the schema
 > fingerprint and the client-side handling of facet values. Ranking and result
-> ordering are owned by the companion `doc/search-relevance.md`.
+> ordering are owned by the companion `doc-design/search-relevance.md`.
 
 ## 1. Goals
 
@@ -568,7 +568,7 @@ withdrawal synchronizes when it is done. The lock is not optional: `syncBatch`
 deletes a batch's rows by uuid, so a consumer interleaved with a producer would
 delete marks written after it read the records, leaving their documents stale. The
 index's lag is a monitoring concern (`aron.index.dirty_oldest_age_seconds`,
-doc/health-metrics.md), not the integrator's.
+doc-design/health-metrics.md), not the integrator's.
 
 **A record the engine refuses holds up nothing** (bug 10409). Batches go in uuid
 order and a failed batch stays whole, so one document refused for good used to fail

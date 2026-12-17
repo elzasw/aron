@@ -16,7 +16,7 @@ import cz.aron.search.relevance.RelevancePlan.MatchKind;
 /**
  * Unit tests of the query planner (no Spring, no engine): the user syntax,
  * canonical tokenization with the stop-word fallback, the token cap, gate
- * composition and weight resolution (doc/search-relevance.md §4.2, pinning the
+ * composition and weight resolution (doc-design/search-relevance.md §4.2, pinning the
  * planner half of the behavior specification §5).
  */
 class RelevanceQueryPlannerTest {

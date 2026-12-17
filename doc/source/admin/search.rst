@@ -5,7 +5,7 @@ Search
 .. note::
 
    This chapter describes the search behavior introduced by the relevance
-   redesign (design document ``doc/search-relevance.md``, decision D-12).
+   redesign (design document ``doc-design/search-relevance.md``, decision D-12).
    It is the normative target; the behavior stated here is pinned by
    automated tests — both supported engines (Elasticsearch and embedded
    Lucene) must satisfy it identically. The behavior below is implemented;

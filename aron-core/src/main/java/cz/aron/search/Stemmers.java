@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Stemmer of the described material's language ({@code search.content-locale})
- * - inflection-aware matching (doc/search-relevance.md R-17): "hrad" and
+ * - inflection-aware matching (doc-design/search-relevance.md R-17): "hrad" and
  * "hradu" stem to the same term, so a complete word matches its inflected
  * forms in both directions.
  * <p>

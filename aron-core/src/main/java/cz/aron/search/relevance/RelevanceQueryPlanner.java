@@ -17,7 +17,7 @@ import cz.aron.search.relevance.RelevancePlan.GateClause;
 import cz.aron.search.relevance.RelevancePlan.MatchKind;
 
 /**
- * Plans one fulltext query (doc/search-relevance.md §4.2): parses the minimal
+ * Plans one fulltext query (doc-design/search-relevance.md §4.2): parses the minimal
  * user syntax (quoted phrases; everything else literal), tokenizes with ONE
  * canonical analyzer, and emits the non-scoring gate plus the weighted scoring
  * tiers. Tokens of at least {@code relevance.partialMinLength} letters match

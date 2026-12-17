@@ -28,7 +28,7 @@ import cz.aron.mapper.KryoSerializer;
  * Unit tests of the shared APU -> search-document conversion (no engine, no
  * Spring context): field typing per types.yaml, UNITDATE bounds, APU_REF labels
  * and relations, the INT~NAME~INDEX override, and skipping of non-indexed or
- * unknown item types. See doc/search-port.md §3.1.
+ * unknown item types. See doc-design/search-port.md §3.1.
  */
 class ApuDocumentBuilderTest {
 

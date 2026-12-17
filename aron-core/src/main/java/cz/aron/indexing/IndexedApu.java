@@ -45,7 +45,7 @@ public class IndexedApu {
     /**
      * Variant name forms (item types marked nameVariant in types.yaml) with
      * their normalized exact companions - the variant-name relevance tiers
-     * (doc/search-relevance.md §4.2). Multi-valued; the position gap keeps
+     * (doc-design/search-relevance.md §4.2). Multi-valued; the position gap keeps
      * phrases inside one variant.
      */
     @Field(type = FieldType.Text, analyzer = IndexConfig.FOLDING_AND_TOKENIZING)
@@ -59,7 +59,7 @@ public class IndexedApu {
 
     /**
      * Display labels of every resolved APU_REF item - the combined
-     * reference-labels scoring tier (doc/search-relevance.md §4.2): one field
+     * reference-labels scoring tier (doc-design/search-relevance.md §4.2): one field
      * however many reference item types the display model declares, so the tier
      * costs two clauses instead of a pair per {@code ~LABEL} field.
      */
@@ -68,7 +68,7 @@ public class IndexedApu {
 
     /**
      * Trigram companions of allText / name / nameVariants - substring matching
-     * ("ardub" finds Pardubice, doc/search-relevance.md R-15). The same source
+     * ("ardub" finds Pardubice, doc-design/search-relevance.md R-15). The same source
      * values, the ngram analyzer on the INDEX side only: the query planner
      * pre-splits a token into its trigrams (the analyzer would stack them at
      * one position, which a match query treats as synonyms - OR), and the

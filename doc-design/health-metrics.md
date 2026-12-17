@@ -257,14 +257,14 @@ changes.
   the transfer although the import was committed. It is now retried every
   minute under the import lock, the transfer succeeds, and
   `aron.index.dirty_oldest_age_seconds` is what reports a lasting failure
-  (doc/search-port.md §12).
+  (doc-design/search-port.md §12).
 - **One record the engine rejects for good blocked the dirty set** (bug 10409,
   fixed). A failed batch stayed whole and batches go in uuid order, so the retry
   hit the same batch forever and nothing after it was written; the lag gauge
   alerted, but nothing named the record. Now the engine's per-document refusals
   are written aside, a batch failing as a whole is halved while the engine
   answers, and the record moves to `index_rejected`, counted by
-  `aron.index.rejected_count` (doc/search-port.md §12).
+  `aron.index.rejected_count` (doc-design/search-port.md §12).
 - **`queued_apu` was never cleaned** (bug 10404, fixed): the table only grew,
   the sender's 60-second query had no index, and each entity was requested
   once and never again. Now an import records and deletes requests in its own

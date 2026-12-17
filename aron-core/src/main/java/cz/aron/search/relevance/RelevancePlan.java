@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Engine-neutral plan of one fulltext query, produced by
  * {@link RelevanceQueryPlanner} and translated mechanically by every search
- * adapter (doc/search-relevance.md §4.7).
+ * adapter (doc-design/search-relevance.md §4.7).
  *
  * <p>The {@code gate} decides WHAT matches: one slot per query token or quoted
  * phrase, run in filter context - non-scoring - combined with

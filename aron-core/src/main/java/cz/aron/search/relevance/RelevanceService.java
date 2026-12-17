@@ -22,7 +22,7 @@ import jakarta.annotation.PostConstruct;
  * yaml overlaid on the built-in defaults; logical item-type codes resolved to
  * physical fields - APU_REF sources score on their {@code ~LABEL} companion)
  * and plans fulltext queries with it. Weight changes need a restart, never a
- * reindex (doc/search-relevance.md §4.3).
+ * reindex (doc-design/search-relevance.md §4.3).
  */
 @Service
 public class RelevanceService {
@@ -54,7 +54,7 @@ public class RelevanceService {
 		}
 
 		// the reference-labels tier scores the combined refLabels field, so no
-		// per-~LABEL fan-out is resolved here (doc/search-relevance.md §4.2)
+		// per-~LABEL fan-out is resolved here (doc-design/search-relevance.md §4.2)
 		var promotedFields = new ArrayList<RelevanceConfig.PromotedField>();
 		if (settings != null) {
 			for (RelevanceItemWeightsDto item : settings.getItems()) {

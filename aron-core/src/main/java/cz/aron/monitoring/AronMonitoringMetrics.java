@@ -31,7 +31,7 @@ import jakarta.annotation.PreDestroy;
 /**
  * The portal's health gauges, published by Actuator's Prometheus endpoint and
  * reported to CSC by the deployment scripts; the bundle's {@code csc-metrics.json}
- * declares their meaning and default thresholds (doc/health-metrics.md).
+ * declares their meaning and default thresholds (doc-design/health-metrics.md).
  * <p>
  * Reading a gauge never touches the database or the search engine. A sampler on its
  * own thread probes both and reads the backlogs every 30 s, and the gauges read what
@@ -63,7 +63,7 @@ public class AronMonitoringMetrics implements MeterBinder {
 
 	private final ImportActivity importActivity;
 
-	/** The index lagging behind the database (doc/search-port.md §12). */
+	/** The index lagging behind the database (doc-design/search-port.md §12). */
 	private final BacklogSampler dirtySet;
 
 	/** Records whose document the index refused, set aside from the dirty set (bug 10409). */
