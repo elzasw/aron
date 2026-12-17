@@ -16,18 +16,23 @@ and `api/`.
 
 ## Where we stand
 
-- **Spring Boot 3.5 is past its open-source end of life** (30 June 2026; the
-  [last OSS release was 3.5.16](https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/)).
-  Fixes to Spring, Tomcat, Hibernate and the rest of the BOM now reach 3.5 only
-  through commercial support. Moving to Boot 4.2 (step 8) is therefore the one
-  upgrade that is not optional. The other steps either prepare for it or are
-  cheap enough to do on the way.
+- **Spring Boot 3.5 is past its open-source end of life** (30 June 2026). The
+  portal runs its
+  [last OSS release, 3.5.16](https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/),
+  and fixes to Spring, Tomcat, Hibernate and the rest of the BOM now reach 3.5
+  only through commercial support. Moving to Boot 4.2 (step 7) is therefore the
+  one upgrade that is not optional. The other steps either prepare for it or
+  are cheap enough to do on the way. While Boot 4 is still ahead, a security
+  fix in a component whose own line is still maintained (PostgreSQL JDBC,
+  Hibernate 6.6, Tomcat 10.1, Jackson 2) is taken by overriding that
+  component's version property, the way `commons-lang3.version` is overridden
+  in the root pom.
 - The frontend is current within its majors. It is behind by one or more
   majors on React, Vite/vitest and i18next.
 
 ## Next steps
 
-Steps 1–5 stay within the current version lines, carry little risk, and also
+Steps 1–4 stay within the current version lines, carry little risk, and also
 suit a 2.0.x release branch. Every step a deployment can notice adds its
 changelog entry in the same commit (CLAUDE.md, "Documentation").
 
@@ -43,21 +48,7 @@ A test that uploads through `/cxf/ft` with file-transfer's own client would
 cover this path permanently: the suite's server listens on a real port, and
 the client needs nothing beyond ARON's classpath.
 
-### 2. Spring Boot 3.5.11 → 3.5.16
-
-This is the last OSS release of 3.5. It brings Spring Framework 6.2.19,
-Tomcat 10.1.55, Hibernate 6.6.53, Jackson 2.21.4 and PostgreSQL JDBC 42.7.11.
-It is a bridge only: nothing comes after it.
-
-Boot 3.5 (3.5.16 included) still manages `commons-lang3` 3.17.0, which is
-affected by CVE-2025-48924 (fixed in 3.18.0). It overrides the 3.22.0 that
-file-transfer 2.2 declares. Set the `commons-lang3.version` property to 3.22.0
-until Boot 4, which manages 3.21.0.
-
-If Boot 4 is delayed, override other managed versions whose own line is still
-maintained, such as PostgreSQL JDBC (42.7.15) and Hibernate 6.6 (6.6.59).
-
-### 3. Replace springdoc with `swagger-annotations-jakarta`
+### 2. Replace springdoc with `swagger-annotations-jakarta`
 
 `springdoc-openapi-starter-common` (2.8.6) is used only for its annotations,
 in the generated interfaces and in `RedirectApi`, `ReferencedFileRS` and
@@ -66,7 +57,7 @@ needs. springdoc 2.x works only with Boot 3, so it would have to move to 3.x
 for Boot 4 anyway. Its `jackson-dataformat-yaml` goes with it, which is
 harmless: the configuration loaders read YAML through SnakeYAML.
 
-### 4. Remove Guava
+### 3. Remove Guava
 
 Guava 31.1-jre is used at 8 call sites:
 
@@ -80,7 +71,7 @@ Guava 31.1-jre is used at 8 call sites:
 31.1 is flagged by vulnerability scanners (CVE-2023-2976, CVE-2020-8908). The
 affected code is not reachable from ARON, but the finding repeats in every scan.
 
-### 5. Patch and minor bumps within current lines
+### 4. Patch and minor bumps within current lines
 
 Backend and build:
 
@@ -113,7 +104,7 @@ Contract (`api`):
   check: an empty diff means the upgrade changes nothing. Update the
   "tested ~1.11 line" comment in the root pom.
 
-### 6. Frontend majors
+### 5. Frontend majors
 
 These do not depend on the backend steps.
 
@@ -128,7 +119,7 @@ These do not depend on the backend steps.
   guards the plural handling.
 - jsdom 28 → 31.
 
-### 7. Decisions needed before Boot 4
+### 6. Decisions needed before Boot 4
 
 - **A. Elasticsearch 8.19 support.** Boot 4 brings the 9.x Java client, and
   Elastic supports a client only against
@@ -147,7 +138,7 @@ These do not depend on the backend steps.
   It is tracked as file-transfer's own issue #2 (release 3.0, Jakarta EE 11,
   Spring Boot 4). Boot 4 cannot ship before it.
 
-### 8. Spring Boot 4.2
+### 7. Spring Boot 4.2
 
 Go to 4.2 directly: it is the newest line, with the longest OSS window, and
 nothing is gained by passing through 4.0 or 4.1. These are the parts that
@@ -172,6 +163,8 @@ affect this codebase:
   - spring-ws 5 (`TransformAgentClient`).
   - Groovy 5: the citation script; `CitationTest` asserts its output whole.
   - CXF 4.2, including `cxf-codegen-plugin`.
+- **Version overrides**: drop the root pom's `commons-lang3.version` (Boot 4.2
+  manages 3.21.0, which is fixed) and any other override taken while on 3.5.
 - **Configuration keys**: add `spring-boot-properties-migrator` for the
   migration only, to find renamed keys. A key that deployments set
   (`application.yml.template`) gets a `config` changelog entry.

@@ -90,6 +90,11 @@ Unreleased
   files of large messages, which is how deliveries arrive. The portal also no
   longer contains a second logging library (reload4j) and an unused Jetty
   server, both brought in by the file-transfer library. Nothing to configure.
+- Fixed: the bundled Spring Boot moved to 3.5.16, the last release of its line
+  with public security fixes, which brings the fixes of Spring Framework,
+  Tomcat, Hibernate, Jackson and the PostgreSQL driver released up to June
+  2026. Apache Commons Lang moved to 3.22.0 (CVE-2025-48924). Nothing to
+  configure.
 - Changed **config** **api**: result ordering - browsing without a query lists
   the oldest records first, undated ones last; it used to be alphabetical. The
   new ``defaultSort:`` map of ``searchConfig.yaml`` sets another order per
