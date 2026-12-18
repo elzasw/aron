@@ -164,6 +164,8 @@ describe("ApuTree", () => {
   it("keeps the reader's place when earlier siblings arrive", async () => {
     const ROW = 24;
     let scrollTop = 0;
+    // how many rows the tree held each time it positioned the pane itself
+    const rowsWhenPlaced: number[] = [];
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
       configurable: true,
       get(this: HTMLElement) {
@@ -175,6 +177,7 @@ describe("ApuTree", () => {
       get: () => scrollTop,
       set: (value: number) => {
         scrollTop = value;
+        rowsWhenPlaced.push(document.querySelectorAll('[role="treeitem"]').length);
       },
     });
     const user = userEvent.setup();
@@ -184,6 +187,9 @@ describe("ApuTree", () => {
       </MemoryRouter>,
     );
     await screen.findByRole("button", { name: "Load previous" });
+    // The tree centres the open record once its four rows are in, in an effect
+    // that may run after the button is shown; a reader scrolls only after that.
+    await waitFor(() => expect(rowsWhenPlaced).toContain(4));
 
     // the reader has scrolled down before asking for the earlier window
     scrollTop = 4 * ROW;
