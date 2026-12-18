@@ -8,8 +8,8 @@ the markers (**config**, **reindex**, **api**, **upgrade**) are explained in
 :doc:`release-notes`. The version in a heading is the bundle a deployment
 installs, the date is its release date.
 
-Unreleased
-----------
+2.0.0 (2026-12-18)
+------------------
 
 - New: the first release of the second generation of the portal.
   :doc:`whatsnew-2.0` describes what it brings compared to the old portal,
