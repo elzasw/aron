@@ -20,15 +20,15 @@ and `api/`.
   portal runs its
   [last OSS release, 3.5.16](https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/),
   and fixes to Spring, Tomcat, Hibernate and the rest of the BOM now reach 3.5
-  only through commercial support. Moving to Boot 4.2 (step 5) is therefore the
+  only through commercial support. Moving to Boot 4.2 (step 4) is therefore the
   one upgrade that is not optional. The other steps either prepare for it or
   are cheap enough to do on the way. While Boot 4 is still ahead, a security
   fix in a component whose own line is still maintained (PostgreSQL JDBC,
   Hibernate 6.6, Tomcat 10.1, Jackson 2) is taken by overriding that
   component's version property, the way `commons-lang3.version` is overridden
   in the root pom.
-- The frontend is current within its majors. It is behind by one or more
-  majors on React, Vite/vitest and i18next.
+- The frontend is current except for Vite and vitest, which wait for a
+  vitest fix (see "Blocked").
 
 ## Next steps
 
@@ -68,25 +68,7 @@ shared with Elza (`elza-build`, `elza-ai-provider`) and csc, so the image
 moves when they build on 3.10 too, or ARON goes first on an image tagged
 separately. `jdk25-es9` keeps the same Maven as `jdk25-nodejs26`.
 
-### 3. Frontend majors
-
-These do not depend on the backend steps.
-
-- **React 18.3 → 19.3**, with `@types/react` and `@types/react-dom` 19. Fluent
-  UI v9 accepts React below 20; TanStack Query and react-router support 19.
-- **Vite 6 → 8, `@vitejs/plugin-react` 4 → 6, vitest 3 → 5,
-  `@testing-library/jest-dom` 7 → 8, as one step**: plugin-react 6 requires
-  Vite 8, and jest-dom 8 requires vitest 5. Vite 8 is built on Rolldown, so
-  re-check the shell-token plugin in `vite.config.ts` (it fails the build if
-  broken) and the Fluent prebundling in `vitest.config.ts`.
-- **i18next 24 → 27 with react-i18next 15 → 18, and TypeScript 5.9 → 6.0
-  with them**: react-i18next 15 declares `typescript@^5`, and 16, the first
-  line to accept 6, needs i18next 25.10. TypeScript 6.0 is also the highest
-  version typescript-eslint supports. `translations.test.ts` guards the
-  plural handling.
-- jsdom 28 → 31.
-
-### 4. Decisions needed before Boot 4
+### 3. Decisions needed before Boot 4
 
 - **A. Elasticsearch 8.19 support.** Boot 4 brings the 9.x Java client, and
   Elastic supports a client only against
@@ -105,7 +87,7 @@ These do not depend on the backend steps.
   It is tracked as file-transfer's own issue #2 (release 3.0, Jakarta EE 11,
   Spring Boot 4). Boot 4 cannot ship before it.
 
-### 5. Spring Boot 4.2
+### 4. Spring Boot 4.2
 
 Go to 4.2 directly: it is the newest line, with the longest OSS window, and
 nothing is gained by passing through 4.0 or 4.1. These are the parts that
@@ -140,6 +122,20 @@ affect this codebase:
 
 ## Blocked
 
+- **Vite 6 → 8, `@vitejs/plugin-react` 4 → 6, vitest 3 → 5,
+  `@testing-library/jest-dom` 7 → 8**, which move together: plugin-react 6
+  requires Vite 8, jest-dom 8 requires vitest 5, and vitest 3 does not support
+  Vite 8. vitest 4 and 5 fail every suite on Windows when started from a
+  directory with a lowercase drive letter (VS Code's terminal, Git Bash):
+  they load their runtime twice
+  ([vitest #11872](https://github.com/vitest-dev/vitest/issues/11872)), and
+  `mvn test` runs the UI suite. This unblocks with the fix. Then: pin
+  `build.target` to Vite 6's default (`es2020`, `edge88`, `firefox78`,
+  `chrome87`, `safari14`), because later lines default to newer browsers and
+  which readers the portal leaves behind is a decision of its own; rename
+  `deps.optimizer.web` to `deps.optimizer.client` in `vitest.config.ts`
+  (vitest 4); re-check the shell-token plugin in `vite.config.ts`, which
+  fails the build if broken.
 - **TypeScript 7**: typescript-eslint 8.76 supports TypeScript below 6.1.
   This unblocks when typescript-eslint supports 7.
 - **ESLint 10** (with `@eslint/js` 10): `eslint-plugin-jsx-a11y` 6.10.2 works

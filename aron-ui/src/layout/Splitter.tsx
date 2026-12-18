@@ -128,7 +128,7 @@ export default function Splitter({
   className,
 }: SplitterProps) {
   const styles = useStyles();
-  const drag = useRef<{ pointerId: number; startX: number; startValue: number }>();
+  const drag = useRef<{ pointerId: number; startX: number; startValue: number } | undefined>(undefined);
 
   const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
   const dragged = (clientX: number) =>

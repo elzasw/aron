@@ -18,7 +18,7 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
  */
 export function useReturnFocus(
   nestedOpen: boolean,
-  fallback: RefObject<HTMLElement>,
+  fallback: RefObject<HTMLElement | null>,
 ): (opener: HTMLElement) => void {
   const opener = useRef<HTMLElement | null>(null);
 

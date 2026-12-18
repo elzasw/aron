@@ -128,9 +128,9 @@ export default function AppBar({
   onMenuOpenChange: (open: boolean) => void;
 }) {
   const styles = useStyles();
-  const inertProps = actionsInert ? { inert: "" as const } : {};
+  const inertProps = actionsInert ? { inert: true } : {};
   // under the menu the page's own items would open a second sidebar
-  const menuInertProps = menuOpen ? { inert: "" as const } : {};
+  const menuInertProps = menuOpen ? { inert: true } : {};
   return (
     <>
       <div ref={actionsSlotRef} className={styles.actions} {...inertProps} />

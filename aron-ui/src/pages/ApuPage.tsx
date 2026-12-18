@@ -550,7 +550,7 @@ export default function ApuPage() {
   // the tree's sidebar holds the reader like a modal dialog, all but the bar
   // out of reach - a modal dialog would take the bar too
   const treeOverPage = mobileBar && recordHasTree && treeDrawerOpen;
-  const pageInertProps = treeOverPage ? { inert: "" as const } : {};
+  const pageInertProps = treeOverPage ? { inert: true } : {};
   // a swipe to the right opens the tree, as its button in the bar does
   usePageSidebar(mobileBar && recordHasTree, treeDrawerOpen, setTreeDrawerOpen);
   // the scan has the whole screen above the bar; the description keeps the

@@ -217,7 +217,7 @@ export default function AppLayout() {
     }
   });
   const frameInert = chrome.inert === true || menuShown;
-  const inertProps = frameInert ? { inert: "" as const } : {};
+  const inertProps = frameInert ? { inert: true } : {};
   const actionsRowShown = stacked && chrome.actionsRow === true;
 
   const footer = (
@@ -295,7 +295,7 @@ export default function AppLayout() {
               ref={mainRef}
               tabIndex={-1}
               className={styles.main}
-              {...(menuShown ? { inert: "" as const } : {})}
+              {...(menuShown ? { inert: true } : {})}
             >
               <Outlet />
             </main>

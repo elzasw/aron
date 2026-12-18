@@ -345,7 +345,7 @@ export default function SearchView({ apuType, titleKey }: { apuType?: ApuType; t
   // the sidebar holds the reader like a modal dialog, all but the bar out of
   // reach - a modal dialog would take the bar, and its closing button, too
   const filtersOverPage = filtersInDrawer && filtersOpen;
-  const pageInertProps = filtersOverPage ? { inert: "" as const } : {};
+  const pageInertProps = filtersOverPage ? { inert: true } : {};
   // a swipe to the right opens the filters, as their button in the bar does
   usePageSidebar(filtersInDrawer, filtersOpen, setFiltersOpen);
   // A phone held upright has the results' controls - the pages, the order,
