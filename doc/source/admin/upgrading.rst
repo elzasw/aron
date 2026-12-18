@@ -144,10 +144,20 @@ Coming from the old portal
 ==========================
 
 The first generation of the portal (now called *G1*) and ARON 2.0 share the
-data model, the configuration files and the public URLs, so a deployment moves
-over by installing 2.0 as described in :doc:`install` and taking the following
-into account. Back up the database before the first start: the schema is
-migrated in place.
+APUX packages in which Transfagent delivers the records, the configuration
+files and the public URLs, but not the database: 2.0 has a schema of its own
+and does not start on G1's. A deployment moves over by installing 2.0 as
+described in :doc:`install` **with a new, empty database** and taking the
+following into account.
+
+**Data.** Nothing is taken over from G1's database, search index or file
+store. 2.0 receives its records, digital objects included, the way G1 did:
+Transfagent delivers them. Moving over therefore means pointing Transfagent at
+the new portal (see *URLs* below) and having it deliver again everything it
+has published; agree on how with whoever runs Transfagent. The new portal is
+empty until that delivery has arrived, so a public deployment keeps G1 serving
+its readers meanwhile and switches the reverse proxy afterwards. G1's database
+is also the way back: 2.0 never touches it.
 
 **URLs.** The application no longer runs under a servlet context path. The old
 API stays at ``/api/aron/**`` unchanged, the new one is at ``/api/v1/**``, the
@@ -157,7 +167,8 @@ from under ``/api/aron`` to a port of its own on ``127.0.0.1``
 the ``application.yml`` you carry over: the portal adds that prefix to the old
 API itself, so keeping the setting would move it to ``/api/aron/api/aron``.
 Transfagent's ingest address changes from ``/api/aron/cxf/ft`` to
-``/cxf/ft``. A deployment that served the portal under a subpath sets
+``/cxf/ft``, and the management interface it withdraws data through is at
+``/cxf/management``. A deployment that served the portal under a subpath sets
 ``server.servlet.context-path`` or has the reverse proxy send
 ``X-Forwarded-Prefix``. The proxy must not forward ``/cxf/**``, the internal
 SOAP interfaces Transfagent uses; Transfagent addresses the ingest endpoint by
@@ -213,14 +224,14 @@ facets are served to the old API only.
 
 **Database and search server.** The old portal ran on Elasticsearch 7, and its
 example installation on PostgreSQL 11; 2.0 needs PostgreSQL 15 or newer and
-Elasticsearch 8.19 or 9.x (:doc:`install`, "Supported versions"). Upgrade
-PostgreSQL by its own procedure before the first start of 2.0, which then
-migrates the schema.
+Elasticsearch 8.19 or 9.x (:doc:`install`, "Supported versions"). Create
+2.0's database on a server of a supported version; G1's database is neither
+upgraded nor needed.
 
 **Elasticsearch.** The index no longer needs the ICU analysis plugin; built-in
-analyzers only. The indexed-fields configuration of 2.0 differs from the old
-portal's, so the first start rebuilds the whole index — which is why a new,
-empty Elasticsearch 9.x server is all the move needs. A deployment may instead
+analyzers only. 2.0 builds its index from its own database as the records
+arrive and has no use for G1's indices, so a new, empty Elasticsearch 9.x
+server is all the move needs. A deployment may instead
 run without Elasticsearch on the embedded engine (``search.engine: lucene``),
 at the price of a reduced old-API search; see :doc:`search`.
 

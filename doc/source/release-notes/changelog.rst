@@ -8,6 +8,14 @@ the markers (**config**, **reindex**, **api**, **upgrade**) are explained in
 :doc:`release-notes`. The version in a heading is the bundle a deployment
 installs, the date is its release date.
 
+Unreleased
+----------
+
+- Fixed **upgrade**: moving from the old portal needs a new, empty database.
+  The 2.0.0 documentation said the old portal's database is migrated in
+  place; 2.0 cannot start on it, and its records arrive by Transfagent
+  delivering them again. :ref:`upgrading-from-old-portal` describes the move.
+
 2.0.0 (2026-12-18)
 ------------------
 

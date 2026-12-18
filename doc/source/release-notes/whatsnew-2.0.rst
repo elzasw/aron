@@ -2,10 +2,11 @@
 What's new in ARON 2.0
 ======================
 
-ARON 2.0 is the second generation of the portal. It keeps the data model, the
-configuration files and the public URLs of the old portal, and replaces the
-rest: the reader interface, the search layer, the API and the way the portal is
-built and deployed. This page summarizes what a deployment gets and where in
+ARON 2.0 is the second generation of the portal. It keeps the APUX packages in
+which Transfagent delivers the records, the configuration files and the public
+URLs of the old portal, and replaces the rest: the reader interface, the
+database, the search layer, the API and the way the portal is built and
+deployed. This page summarizes what a deployment gets and where in
 this guide each part is described. A deployment of the old portal finds the
 steps it has to take in :ref:`upgrading-from-old-portal`.
 
