@@ -1,11 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Link, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
 import { FooterLinkCode, type UiConfig } from "../api/generated";
-import i18n, { DEFAULT_LANGUAGE } from "../i18n";
 import { expectNoA11yViolations } from "../test/a11y";
+import { renderWithProviders } from "../test/render";
+import { useAppChrome } from "./AppChrome";
 import AppLayout from "./AppLayout";
 
 const footerColumns = {
@@ -32,6 +32,7 @@ const config: UiConfig = {
   // assertions below read as the strings the code ships
   localizations: ["en", "cs_CZ"],
   menuItems: [],
+  citations: [],
   footerLinks: [
     { code: FooterLinkCode.Accessibility, url: "https://archiv.example/pristupnost" },
     { label: "Kontakt", url: "https://archiv.example/kontakt" },
@@ -53,35 +54,27 @@ vi.mock("../api/client", () => ({
 }));
 
 function renderLayout(initialPath = "/") {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialPath]}>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route
-              index
-              element={
-                <>
-                  <h1>Úvod</h1>
-                  {/* an in-app navigation to drive the route-change behavior */}
-                  <Link to="/apu">Vyhledávání</Link>
-                </>
-              }
-            />
-            <Route path="apu" element={<h1>Vyhledávání</h1>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithProviders(
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route
+          index
+          element={
+            <>
+              <h1>Úvod</h1>
+              {/* an in-app navigation to drive the route-change behavior */}
+              <Link to="/apu">Vyhledávání</Link>
+            </>
+          }
+        />
+        <Route path="apu" element={<h1>Vyhledávání</h1>} />
+      </Route>
+    </Routes>,
+    { initialEntries: [initialPath] },
   );
 }
 
 describe("AppLayout", () => {
-  beforeEach(async () => {
-    await i18n.changeLanguage(DEFAULT_LANGUAGE);
-  });
-
   it("lets a keyboard user skip the repeated header (WCAG 2.4.1)", async () => {
     const user = userEvent.setup();
     renderLayout();
@@ -181,4 +174,67 @@ describe("AppLayout", () => {
 
     await expectNoA11yViolations(container);
   });
+
+  it("gives a page the whole screen while it asks, and the frame back after", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="full" element={<FullScreenPage />} />
+          <Route index element={<h1>Úvod</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ["/full"] },
+    );
+    await screen.findByRole("heading", { name: "Celá obrazovka" });
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "Zpět" }));
+    await screen.findByRole("heading", { name: "Úvod" });
+    screen.getByRole("banner");
+    screen.getByRole("contentinfo");
+  });
+
+  it("puts the frame out of reach while a page asks, but not the page itself", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="held" element={<HoldingPage />} />
+          <Route index element={<h1>Úvod</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ["/held"] },
+    );
+    await screen.findByRole("heading", { name: "Drží čtenáře" });
+    expect(screen.getByRole("banner").closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("contentinfo").closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("main").closest("[inert]")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "Zpět" }));
+    await screen.findByRole("heading", { name: "Úvod" });
+    expect(screen.getByRole("banner").closest("[inert]")).toBeNull();
+    expect(screen.getByRole("contentinfo").closest("[inert]")).toBeNull();
+  });
 });
+
+function HoldingPage() {
+  useAppChrome({ top: true, footer: true, inert: true });
+  return (
+    <>
+      <h1>Drží čtenáře</h1>
+      <Link to="/">Zpět</Link>
+    </>
+  );
+}
+
+function FullScreenPage() {
+  useAppChrome({ top: false, footer: false });
+  return (
+    <>
+      <h1>Celá obrazovka</h1>
+      <Link to="/">Zpět</Link>
+    </>
+  );
+}

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import cz.aron.domain.ApuEntity;
@@ -32,17 +34,28 @@ class OldApiSurfaceTest extends AbstractTest {
 	private jakarta.persistence.EntityManager entityManager;
 
 	@Test
-	void contextLoadsWithoutElasticsearchAndPostgres() {
-		// @SpringBootTest booting the full server is the assertion
-	}
-
-	@Test
 	void facets() throws Exception {
 		var response = get("/api/aron/facets");
 		assertThat(response.statusCode()).isEqualTo(200);
 		assertThat(contentType(response)).startsWith("application/json");
 		// underscores in facet sources are published as tildes
 		assertThat(response.body()).contains("TEST~FACET");
+	}
+
+	/**
+	 * The published shape of one facet, not only the endpoint's existence: this
+	 * response is the searchConfig.yaml the old portal reads, so the DTO's fields
+	 * are external contract and dropping one is a deliberate act, not a
+	 * refactoring. {@code intervals} was dropped on purpose - a feature neither
+	 * portal ever implemented, so the key was an empty array in every facet.
+	 */
+	@Test
+	void facetsPublishTheConfigurationsOwnFields() throws Exception {
+		var body = get("/api/aron/facets").body();
+
+		assertThat(body).contains("\"source\":\"TEST~FACET\"", "\"type\":\"ENUM\"", "\"display\":\"ALWAYS\"",
+				"\"maxItems\":10", "\"displayedItems\":5", "\"maxDisplayedItems\":10");
+		assertThat(body).doesNotContain("\"intervals\"");
 	}
 
 	@Test
@@ -109,18 +122,21 @@ class OldApiSurfaceTest extends AbstractTest {
 		assertThat(response.body()).contains("TITLE~MAIN").contains("UNIT~DATE");
 	}
 
-	@Test
-	void searchEndpointsAnswerOnTheEmbeddedEngine() throws Exception {
-		// the four frozen search endpoints of the old API; in the default suite
-		// they run on the embedded Lucene engine (OldApiSearch seam), so they are
-		// part of the pinned, callable surface without Elasticsearch
-		for (String endpoint : new String[] { "/api/aron/apu/listview", "/api/aron/apu/list",
-				"/api/aron/apu/listsimple", "/api/aron/apu/listresults" }) {
-			var response = post(endpoint + "?listType=SURFACE-TEST", "{\"size\":1}");
-			assertThat(response.statusCode()).as(endpoint).isEqualTo(200);
-			assertThat(contentType(response)).as(endpoint).startsWith("application/json");
-			assertThat(response.body()).as(endpoint).contains("\"count\"");
-		}
+	/**
+	 * The four frozen search endpoints of the old API; in the default suite they
+	 * run on the embedded Lucene engine (OldApiSearch seam), so they are part of
+	 * the pinned, callable surface without Elasticsearch. One case per endpoint,
+	 * so a broken one does not hide the state of the other three.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "/api/aron/apu/listview", "/api/aron/apu/list", "/api/aron/apu/listsimple",
+			"/api/aron/apu/listresults" })
+	void searchEndpointAnswersOnTheEmbeddedEngine(String endpoint) throws Exception {
+		var response = post(endpoint + "?listType=SURFACE-TEST", "{\"size\":1}");
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(contentType(response)).startsWith("application/json");
+		assertThat(response.body()).contains("\"count\"");
 	}
 
 	@Test
@@ -133,22 +149,14 @@ class OldApiSurfaceTest extends AbstractTest {
 		assertThat(get("/api/aron/cxf/ft?wsdl").statusCode()).isEqualTo(404);
 	}
 
-	@Test
-	void redirectUnknownPermalinkIs404() throws Exception {
-		var response = get("/api/aron/redirect/does-not-exist");
-		assertThat(response.statusCode()).isEqualTo(404);
-	}
-
-	@Test
-	void attachmentUnknownNameIs404() throws Exception {
-		var response = get("/api/aron/attachment/does-not-exist");
-		assertThat(response.statusCode()).isEqualTo(404);
-	}
-
-	@Test
-	void redirectImageUnknownPermalinkIs404() throws Exception {
-		var response = get("/api/aron/redirectimage/does-not-exist");
-		assertThat(response.statusCode()).isEqualTo(404);
+	/** The lookup endpoints answer 404 for a name they do not know, never a 500 or a redirect. */
+	@ParameterizedTest
+	@ValueSource(strings = { "/api/aron/redirect/does-not-exist", "/api/aron/attachment/does-not-exist",
+			"/api/aron/redirectimage/does-not-exist",
+			"/api/aron/tile/00000000-0000-4000-8000-000000000000/image.dzi",
+			"/api/aron/tile/00000000-0000-4000-8000-000000000000/image_files/0/0_0.jpg" })
+	void unknownNameIs404(String path) throws Exception {
+		assertThat(get(path).statusCode()).isEqualTo(404);
 	}
 
 	@Test

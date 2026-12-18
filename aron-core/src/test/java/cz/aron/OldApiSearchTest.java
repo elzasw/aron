@@ -20,8 +20,8 @@ import cz.aron.domain.ApuEntity;
 import cz.aron.mapper.StructuredResultSerializer;
 import cz.aron.repository.ApuEntityRepository;
 import cz.aron.search.ApuDocument;
+import cz.aron.search.DocumentFixtures;
 import cz.aron.search.SearchIndex;
-import cz.aron.search.ContentLocale;
 
 /**
  * Old-API search endpoints ({@code /api/aron/apu/list*}) end to end on the
@@ -34,9 +34,6 @@ import cz.aron.search.ContentLocale;
  * cannot interfere with the assertions of other tests sharing the context.
  */
 class OldApiSearchTest extends AbstractTest {
-
-	/** The fixtures mirror ApuDocumentBuilder; the test deployment runs the default search locale. */
-	private static final ContentLocale CONTENT_LOCALE = new ContentLocale("cs-CZ");
 
 	private static final String APU_TYPE = "OLDAPI~KIND";
 
@@ -65,11 +62,17 @@ class OldApiSearchTest extends AbstractTest {
 				doc(uuid(1), "OldApi pořadač", Map.of(
 						"LANG~CODE", List.of("oldapi-cze"),
 						"UNIT~DATE~L", List.of("1800-01-01T00:00:00"),
-						"UNIT~DATE~H", List.of("1850-12-31T23:59:59"))),
+						"UNIT~DATE~H", List.of("1850-12-31T23:59:59"),
+						"FUND~REF", List.of("oldapi-fund-1"),
+						"FUND~REF~LABEL", List.of("OldApi Sbírka matrik"),
+						"FUND~REF~ID~LABEL", List.of("oldapi-fund-1|OldApi Sbírka matrik"))),
 				doc(uuid(2), "OldApi deník", Map.of(
 						"LANG~CODE", List.of("oldapi-ger"),
 						"UNIT~DATE~L", List.of("1900-01-01T00:00:00"),
-						"UNIT~DATE~H", List.of("1910-12-31T23:59:59")))));
+						"UNIT~DATE~H", List.of("1910-12-31T23:59:59"),
+						"FUND~REF", List.of("oldapi-fund-2"),
+						"FUND~REF~LABEL", List.of("OldApi Archiv města"),
+						"FUND~REF~ID~LABEL", List.of("oldapi-fund-2|OldApi Archiv města")))));
 		searchIndex.indexApus(List.of(doc(uuid(3), "OldApi mapa", APU_TYPE_STRUCTURED, Map.of())));
 	}
 
@@ -200,27 +203,75 @@ class OldApiSearchTest extends AbstractTest {
 	}
 
 	@Test
-	void getOptionsRelRequestAnswersWithTheExpectedShape() throws Exception {
-		// captured from the old UI's autocomplete filter: the nested rels
-		// aggregation is not computed yet, but the response must carry the full
-		// recursive shape - the old client navigates it without guards
-		var response = post("/api/aron/apu/list?listType=GET-OPTIONSREL-BY_SOURCE_X", """
+	void getOptionsRelRequestOffersTheMatchingReferences() throws Exception {
+		// captured from the old UI's autocomplete filter of a reference facet: the
+		// options are the relations whose own label matches what the reader typed
+		var response = post("/api/aron/apu/list?listType=GET-OPTIONSREL-BY_SOURCE_FUND~REF", """
 				{"size":0,
 				 "aggregations":[{"name":"items","family":"BUCKET","aggregator":"NESTED","path":"rels",
 				   "aggregations":[{"family":"BUCKET","aggregator":"FILTER","name":"relsFilterAgg",
 				     "filter":{"operation":"AND","filters":[
-				       {"field":"rels.type","operation":"EQ","value":"X","nestedQueryEnabled":false}]},
+				       {"field":"rels.type","operation":"EQ","value":"FUND~REF","nestedQueryEnabled":false},
+				       {"operation":"FTXF","field":"rels.label","value":"Sbí","nestedQueryEnabled":false}]},
 				     "aggregations":[{"family":"BUCKET","aggregator":"TERMS","name":"idLabel","field":"rels.idLabel"}]}]}],
-				 "filters":[]}
-				""");
+				 "filters":[{"field":"type","operation":"EQ","value":"%s"},
+				            {"field":"FUND~REF~LABEL","operation":"FTXF","value":"Sbí"}],
+				 "source":"get-options-by-source"}
+				""".formatted(APU_TYPE));
 
 		assertThat(response.statusCode()).isEqualTo(200);
 		JsonNode body = objectMapper.readTree(response.body());
 		JsonNode idLabel = body.get("aggregations").get("items").get(0)
 				.get("aggregations").get("relsFilterAgg").get(0)
 				.get("aggregations").get("idLabel");
-		assertThat(idLabel.isArray()).isTrue();
-		assertThat(idLabel).isEmpty();
+		assertThat(idLabel).hasSize(1);
+		// the key is what the old UI splits into the option's id and its name
+		assertThat(idLabel.get(0).get("key").asText()).isEqualTo("oldapi-fund-1|OldApi Sbírka matrik");
+		assertThat(idLabel.get(0).get("value").asText()).isEqualTo("1");
+	}
+
+	@Test
+	void referenceFilterOfTheOldUiSelectsTheReferencingRecords() throws Exception {
+		// what the old UI sends once an option of a reference facet is selected
+		// (MULTI_REF): an OR of CONTAINS filters carrying the target's uuid
+		var response = post("/api/aron/apu/list?listType=TEST", """
+				{"size":10,
+				 "filters":[{"field":"type","operation":"EQ","value":"%s"},
+				            {"operation":"OR","filters":[
+				              {"field":"FUND~REF","operation":"CONTAINS","value":"oldapi-fund-1"}]}]}
+				""".formatted(APU_TYPE));
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonNode body = objectMapper.readTree(response.body());
+		assertThat(body.get("count").asLong()).isEqualTo(1);
+		assertThat(body.get("items").get(0).get("id").asText()).isEqualTo(uuid(1));
+	}
+
+	@Test
+	void getEntityRelationshipsRequestCountsTheRelationTypes() throws Exception {
+		// captured from the old UI's entity detail: a document-scope filter around
+		// the nested relations of one target
+		var response = post("/api/aron/apu/list?listType=GET-ENTITY-RELATIONSHIPS_GRP", """
+				{"size":0,
+				 "aggregations":[{"family":"BUCKET","aggregator":"FILTER","name":"apuFilterAgg",
+				   "filter":{"operation":"OR","filters":[{"field":"type","operation":"EQ","value":"%s"}]},
+				   "aggregations":[{"name":"nestedAgg","family":"BUCKET","aggregator":"NESTED","path":"rels",
+				     "aggregations":[{"family":"BUCKET","aggregator":"FILTER","name":"relsFilterAgg",
+				       "filter":{"field":"rels.targetId","operation":"EQ","value":"oldapi-fund-1",
+				                 "nestedQueryEnabled":false},
+				       "aggregations":[{"family":"BUCKET","aggregator":"TERMS","name":"relsTypeAgg",
+				                        "field":"rels.type"}]}]}]}]}
+				""".formatted(APU_TYPE));
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonNode body = objectMapper.readTree(response.body());
+		JsonNode relsType = body.get("aggregations").get("apuFilterAgg").get(0)
+				.get("aggregations").get("nestedAgg").get(0)
+				.get("aggregations").get("relsFilterAgg").get(0)
+				.get("aggregations").get("relsTypeAgg");
+		assertThat(relsType).hasSize(1);
+		assertThat(relsType.get(0).get("key").asText()).isEqualTo("FUND~REF");
+		assertThat(relsType.get(0).get("value").asText()).isEqualTo("1");
 	}
 
 	@Test
@@ -276,14 +327,7 @@ class OldApiSearchTest extends AbstractTest {
 	}
 
 	private static ApuDocument doc(String uuid, String name, String type, Map<String, List<Object>> values) {
-		var document = new ApuDocument();
-		document.setUuid(uuid);
-		document.setName(name);
-		document.setNameSort(CONTENT_LOCALE.sortKey(name));
-		document.setType(type);
-		document.setApuSourceId(999_100L);
-		document.getValues().putAll(values);
-		return document;
+		return DocumentFixtures.apu(uuid, name, type, 999_100L, values);
 	}
 
 }

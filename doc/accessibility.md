@@ -58,7 +58,9 @@ Architectural properties that carry most of the accessibility weight:
   switches language (pinned by `language.test.ts`). Language names inside the
   switcher carry their own `lang` attribute (WCAG 3.1.1, 3.1.2).
 - **Landmark structure on every page** — `<header>`, labelled `<nav>` regions
-  (main menu, breadcrumbs, pagination, type counts), `<main>`, `<footer>`.
+  (main menu, breadcrumbs, pagination, type counts), `<main>`, `<footer>`. The
+  pager stands above and below the search results as two landmarks with
+  different names, so the landmark list tells them apart.
 - **Semantic relationships instead of visual-only cues** — the archival
   description tree uses `role="tree"`/`treeitem` with `aria-level`,
   `aria-expanded` and `aria-selected`; the breadcrumb strip is one labelled
@@ -71,25 +73,68 @@ Architectural properties that carry most of the accessibility weight:
 - **All search state lives in the URL** (query, filters, page, size, sort).
   Results are reachable by a shareable link, survive reload, and nothing depends
   on a timed interaction (WCAG 2.2.1).
-- **No function needs a drag** (WCAG 2.5.7) — the one draggable control, the
-  splitter between the description tree and the record (`layout/Splitter.tsx`),
-  is a focusable `separator` carrying its width as a value that the arrow keys
-  and Home/End move, so the pane can be resized from the keyboard alone
-  (2.1.1). The width is remembered, so nobody has to set it twice.
+- **No function needs a drag** (WCAG 2.5.7) — the only draggable controls, the
+  splitters between the record page's panes (`layout/Splitter.tsx`), are
+  focusable `separator`s carrying their pane's width as a value that the arrow
+  keys and Home/End move, so a pane can be resized from the keyboard alone
+  (2.1.1). The widths are remembered, so nobody has to set them twice.
 - **The description tree positions itself without stealing focus** — a record
   opened by its own URL sits anywhere inside its fund, so the tree scrolls its
   own pane to put the open record in the middle. It scrolls the pane, never the
   document, which would take the header out of view, and it moves no focus: the
-  route change has already parked focus on the main region.
+  route change has already parked focus on the main region. A "Show the open
+  record" button in the tree's header row does the same on demand. While a
+  branch scrolls, the rows of its ancestors stay pinned at the top of the pane
+  (CSS `sticky`: the document order, and so the reading order, is unchanged).
+  A row is one line: a long name ends in an ellipsis, but the full text stays
+  in the document, so it is the tree item's accessible name; the pointer gets
+  it as a tooltip, and a sighted keyboard user widens the pane with its
+  splitter.
 - **No CAPTCHA, no session timeout, no auto-playing media** in the public
   portal, so the whole family of criteria around those does not arise.
-- **Responsive layout** — below 860 px the search page stacks its sidebar above
-  the results and the header wraps (WCAG 1.4.10 reflow; verification pending,
-  see §4). The record page's two panes each scroll on their own so the page
-  itself does not, but **only on wide viewports**: below 860 px it stacks and
-  the document scrolls again, because a viewport-tall frame at 400 % zoom (or on
-  a phone) leaves the content almost no room. The frame never becomes one big
-  inner scroller for that reason.
+- **Responsive layout** — on a small screen (narrower than 861 px **or shorter
+  than 601 px** — a phone held sideways; `src/layout/breakpoints.ts` is the
+  single definition) the search page keeps its search box above the results
+  and has its filters in a sidebar opened from the bar's "Filters" button
+  (`aria-expanded`, its name giving the number of filters applied; the same
+  button closes it, as do Escape and the sidebar's "Show N results" button,
+  and the focus returns to it; the page under the sidebar is `inert`). Held
+  upright, a phone has the results' controls in a bar above that one, a
+  `navigation` landmark in place of both pagers: a step to either side, a
+  native select of every page ("3 / 343", named "Page"), and one button that
+  opens the order and the page size in a popover, which takes the focus and
+  gives it back. After a change the list is shown from its head, the focus
+  left on the bar. Besides,
+  the header is the logo alone, so that a row of wrapped tabs does not take a
+  phone screen's height from the content (WCAG 1.4.10 reflow; verification
+  pending, see §4). The sections, the language and the order basket move to a
+  bar fixed at the window's bottom, within the thumb's reach: "Menu" at its
+  right end, a button inside the main-navigation landmark ("Main menu")
+  (`aria-expanded`) opening a sidebar over the page, a dialog of the same
+  name with a menu of the section links (the current one marked
+  `aria-current` and highlighted; each section's colour is a stripe at its
+  row's edge, never behind the name) and, under it, a "Language" group of
+  buttons: the code alone to read, the name the language in full with the
+  code ("Čeština (CS)", WCAG 2.5.3), the one in effect `aria-pressed`. The
+  sidebar has the header's colours and is as tall as its content. The page
+  under it
+  is `inert`; the same button closes it, as do Escape and a tap on the
+  dimmed page, and the focus returns to the button. A swipe to the left
+  opens the menu too, and a swipe to the right the page's own sidebar (the
+  tree, the filters), each closed by the swipe back (`layout/swipe.ts`) -
+  only a shortcut: every sidebar has its button in the bar (WCAG 2.5.1),
+  and the swipe is left alone where the drag belongs to what is under the
+  finger - the scan, a text field, anything that scrolls sideways. The
+  touch is only observed, so scrolling and the browser's own gestures work
+  as before. The basket is left of
+  it once it holds something. A page puts its own items at the bar's left,
+  as the record page does its views (`AppBar`), in a group named apart from
+  the navigation. The record page's panes each scroll on their
+  own so the page itself does not, but **only on large screens**: on a small
+  one the page shows one view at a time (see "Record page" in §4), and in the
+  description the document scrolls again, because a viewport-tall frame at
+  400 % zoom (or on a phone, in either orientation) leaves the content almost
+  no room. The frame never becomes one big inner scroller for that reason.
 - **Errors are surfaced, never swallowed** — failed API requests appear in a
   visible error bar with the server's message, and a render crash produces a
   readable error page instead of a blank one. The error bar is a live region
@@ -105,7 +150,12 @@ Architectural properties that carry most of the accessibility weight:
   which end of the range they set).
 - **Asynchronous outcomes are announced** — filters and paging apply without a
   navigation, so the search page keeps one polite live region reporting the
-  result count, the wait and any failure (WCAG 4.1.3).
+  result count, the wait and any failure (WCAG 4.1.3). A page turn in the pager
+  below the results brings the head of the results into view and moves the
+  focus to the page heading with it, so the next Tab continues from where the
+  view is rather than pulling it back down. The same holds for an
+  action whose result is invisible: copying a citation, or a viewer link,
+  reports itself in a live region rather than only changing a colour.
 - **Footer links are deployment configuration, not code** — the accessibility
   statement, privacy information or contacts a deployment publishes come typed
   from `/api/v1/ui/config` (see §6).
@@ -143,6 +193,117 @@ Still the deployment's own responsibility: the **contrast** of the colours it
 configures in `resultLayout.yaml` (1.4.3), which is Phase C territory, and
 giving every styled field either a `prefix` or a `label`.
 
+**Advanced search** (added with the feature): the "All filters" dialog is a
+real modal (Fluent `Dialog`: focus trapped, Escape closes, focus returns to the
+opening button), titled, with every facet a labelled `group` under its own
+heading and the deployment's description as visible text rather than a
+tooltip (3.3.2). Its draft is searched as it changes and the outcome - count,
+wait, failure - is announced in a polite live region inside the dialog, where
+the reader is (4.1.3); the Apply button names the count too, so the outcome of
+the action is in its name. The test renders the view without the frame, so it
+checks the whole document with axe's page-landmark rule off.
+
+**Digital object viewer** (added with the feature): scans are content images
+whose accessible name is the page's label — the pixel content itself is
+inherently visual, and the download of the original is the equivalent-access
+path (1.1.1 scoped honestly; the portal cannot transcribe archival scans).
+Every control is a real button or link with a name — the viewer uses none of
+OpenSeadragon's chrome (its tooltips are English-only and its buttons unnamed
+images). The names double as tooltips, but a tooltip needs a hover or a keyboard
+focus and a finger has neither, so the toolbar also carries a pinned "What the
+controls do" button opening a popover that lists every command with its icon
+and name plus the keyboard hint — the explanation is on every device, not only
+where a pointer hovers (3.3.2 / 2.5.x in spirit). Panning and zooming have keyboard equivalents (2.1.1): OpenSeadragon's
+own arrow/plus/minus keys while the canvas region has focus, and page turns on
+the rest of the page (arrows, PageUp/Down, Home/End) — a visually hidden
+paragraph tied to the canvas by `aria-describedby` explains the split. Page
+turns keep the pathname (the current file is a `?file=` search parameter), so
+the route-change focus move never steals focus from the button under the
+reader's finger; a polite live region announces "Page n of m", copy-link
+confirmation and load failures (4.1.3). The controls float over the scan in
+bubbles whose ground is the viewer's grey at 85 % opacity, blurred, so their
+contrast barely depends on the scan beneath (1.4.11; to be verified in Phase
+C). A record of several pages has a page list at the right edge, headed by the
+page controls - a group named "Turning pages" - while the toolbar keeps the
+rest; a single page has no page list, and on a narrow screen, where the list
+would take the scan's width, the toolbar turns the pages itself. On a small
+screen the toolbar sits at the viewer's bottom, within the thumb's reach; it
+stays first in the document, so the tab order there runs toolbar, then scan,
+against the visual one. The current
+thumbnail carries `aria-current`; thumbnails are decorative (`alt=""`) with
+the visible page number as the row's name. Gallery thumbnails on the record
+page are links named "Page n: object" (2.4.4). A corner of the canvas carries
+the attribution (dedication + license) on a translucent overlay whose own dark
+ground keeps its contrast independent of the scan beneath (1.4.3); its links
+are ordinary anchors in the tab order. Around the page, a blurred copy of its
+thumbnail replaces a flat grey; it is decoration, `aria-hidden`. Two fingers
+turn the page as well as zoom it (only once they have twisted past a
+threshold, so an unsteady pinch does not); the toolbar's rotate buttons do the
+same with a single pointer (2.5.1). The record page
+embeds the same viewer beside the
+description when a record is digitized — beside it from 1280 px up, and on
+medium viewports (861–1279 px) above it in one scrolling right column, since
+three side-by-side panes would squeeze the viewer into an unusable sliver
+with overlapping controls (1.4.10 reflow); on a small screen (narrow, or
+shorter than 601 px) it is a view of its own (see "Record page" below). The
+viewer's own page takes the whole viewport above the bar at the bottom on a
+short screen, so that a phone
+held sideways shows the scan on every row once the header is scrolled away.
+Page-turn keys are scoped to the
+viewer itself when embedded (arrow keys must keep scrolling the description and
+walking the tree beside it), while the viewer's own page — whose whole surface
+is the viewer — handles them document-wide. Where the browser has a Fullscreen
+API the toolbar also offers a real fullscreen toggle (`aria-pressed`, its name
+changing to "Exit full screen"; Escape leaves it, which the browser announces
+itself) that takes the whole viewer — toolbar, rail and canvas — so the scan
+gets the screen and the controls stay reachable; iPhone Safari has no such
+API, so no control appears there and the short-viewport layout above is what
+serves that reader. The two commands are named apart: "Open on its own page"
+routes to the viewer page, "Full screen" is the browser's.
+
+**Record page** (reworked with the panes): from 861 px up the tree, the
+description and the scan are panes running to the window's edges, each with
+its own scroll area. The tree and the description fold away from a button in
+their own header row ("Hide the archival description tree", "… column"),
+separate from the splitter's `separator` widget; a folded pane leaves a narrow
+strip whose single button, named "Show …" and carrying the name as a tooltip,
+brings it back, so nothing folds beyond reach. In the description's header
+row the record's actions drop their visible labels while the description is
+narrow; each keeps its accessible name, and the tooltip that shows the label
+is not announced a second time. "Order" keeps its label. Above the record's
+name, its fund and the institution keeping it are links; an icon tells a
+sighted reader which is which, and the server's label ("Fund",
+"Institution") is the link's accessible description, shown as a tooltip too.
+On a phone held upright the record's actions leave the description for a bar
+of their own above the bar at the bottom, in the page's colours and as in a
+description pane's header row, at the bar's right. A phone has no pointer to
+show a bare icon's tooltip to, and no room for three labels: "Order" stays
+out with its label, the others wait under their whole labels in a menu
+("More actions for …"), the related search a link there too. Focus returns
+to the menu's button when the citation dialog closes. A refused order is
+reported on the bar's top edge. At the bar's left two links step to the
+record before and after this one among its siblings in the tree, each named
+with the record it leads to ("Previous record: …"); where there is none the
+step is a disabled button that says so. On a short
+screen they stay in the description, and the scan view has no such bar.
+On a small screen (narrow, or shorter than 601 px) nothing folds and nothing
+is dragged: the page shows one view at a time - the description, or the scan
+filling the screen above the bar - picked in a tab list ("Record views") the
+page puts into the bar at the bottom, before the basket and the menu. The tree
+opens from the same bar as a drawer filling
+the screen above it but a narrow margin. A modal dialog would take the bar out
+of reach too, so the drawer is a dialog that is not modal, and the page holds
+the reader instead: while it is open everything but the drawer, the bar and
+the error bar is `inert` (header, breadcrumbs, the page beside it, footer -
+`AppChrome.inert`), out of reach of focus, the pointer and assistive
+technology alike. Focus moves into the drawer as it opens. The button that
+opened it says so (`aria-haspopup="dialog"`,
+`aria-expanded`) and becomes its Close button, its name changing with its
+visible label ("Close the archival description tree"). Escape closes it too, so
+does a tap on the dimmed page, and it closes by itself once a record or a
+view is picked.
+The description keeps where the reader was in it while they look at the scan.
+
 **Home page entry points and footer band** (added with the feature, same
 criteria): each configured group is a `<section>` named by its own `<h2>`, so a
 reader is told what a set of links is for (1.3.1, 2.4.6). A tile *is* one link
@@ -160,6 +321,35 @@ page, so this gate keeps covering the whole of it (4.1.2). Still the
 deployment's own responsibility, and Phase C territory: the **contrast** of
 white label text over the `primaryColor` band and over any photograph it
 supplies (1.4.3).
+
+**Orders** (added with the feature): "Order" on the record page is a real
+button whose name carries the record's; adding and removing are announced in a
+polite live region (4.1.3), a refusal as an alert beside the button. The
+basket button in the header names the number of records it shows (2.5.3) and
+is present on a small screen too, in the bar at the bottom, where its name
+("Order basket: 1 record") also holds its visible word "Basket". Basket, order form and the confirmations
+are Fluent dialogs (focus trapped, Escape closes; the confirmations are alert
+dialogs). The focus is returned by hand where Fluent cannot do it: to the
+control that opened a nested dialog, or - when that control removed itself, as
+a sent or emptied group does - to the basket's Close button, because a focus
+that falls behind the basket makes the focus management hide the basket from
+assistive technology (2.4.3). Each basket group is a named region with its own
+heading; the access-type select and the remove button of an item name the
+record. The form's fields are labelled `Field`s with their purpose declared
+(`autocomplete` name, email, tel - 1.3.5); mistakes are shown after the first
+attempt to send, as text tied to the field (3.3.1), and the first faulty field
+takes the focus; sending is confirmed (3.3.4) and its outcome - sent, refused,
+and why - is announced where the reader is. Where the deployment names an
+address at which a sent order is completed (`commitUrl`), it is opened in a
+new tab - the one place the portal changes the reader's context on its own
+(3.2.5 is AAA; the order was confirmed just before, and the basket may still
+hold other orders) - and the announcement carries a link to the same address
+whose name says that it opens a new tab, for a browser that blocked the tab
+and for a reader who did not notice it. While an order is on its way the
+buttons stay focusable. The test renders header and record page without the
+frame, so it checks with axe's page-landmark rule off; jsdom gives elements no
+box, so it supplies one (`src/test/layout.ts`) - otherwise nothing in a dialog
+opened from the header is focusable and the test would see less than a reader.
 
 ### Phase B — permanent automated gate — **done**
 
@@ -197,6 +387,18 @@ facet filters and the description tree.
   - The language buttons showed `CS`/`EN` but were named "Čeština"/"English",
     which speech input cannot address (2.5.3 Label in Name) — the name now
     contains the visible code.
+- **Covered by construction, worth a browser look anyway** — the search
+  sidebar's newer controls: the built-in facets' panels, the "include records
+  without dating" checkbox (offered only where the count it names is not zero),
+  the per-option explanations, and the relation picker. Each ships with an
+  accessible name, real checkbox semantics rather than a clickable `div`, and —
+  where a list rewrites itself as the reader types — a polite live region
+  reporting how many options are offered (WCAG 4.1.3). The option explanations
+  are the case worth noting: the old portal put them in a hover-only tooltip on
+  a non-focusable element, so they reached neither keyboard nor screen reader;
+  here the text is the checkbox's accessible description as well as a tooltip
+  shown on hover **and** on focus. Contrast of the tooltip surface and the
+  slider grip still needs the browser pass.
 - **Still open**: reflow at 320 px / 400 % zoom, focus visibility through a real
   keyboard pass, the record detail page (the run covered a search page), and the
   home page's picture tiles and footer band — both put text on a deployment's
@@ -206,7 +408,21 @@ facet filters and the description tree.
   unit tests stop at "opens from the keyboard" — walking and choosing an option
   by keyboard has to be tried in a browser. The record page's splitter belongs
   to the same list: its keyboard resizing is pinned by tests, but the grip's
-  contrast and its target size need the browser pass.
+  contrast and its target size need the browser pass. The digital-object viewer
+  too: jsdom has no canvas and the suite mocks OpenSeadragon, so the canvas's
+  real keyboard behavior (arrows pan, +/- zoom), the toolbar's contrast over
+  the image background, and zooming/rotating with a screen magnifier are
+  browser-pass items.
+- **Closed** — the search page's heading outline. It used to skip from the page
+  title (`h1`) to a result card (`h3`), which axe reports as `heading-order`.
+  The missing level was a real one rather than a numbering problem: the results
+  are a section of the page and each card a subsection of *that*, and nothing
+  said so. `ResultList` now heads the list with an `h2` that names it ("Search
+  results") and labels the list itself with it; the heading is read, not seen,
+  because the count is already on screen in the status line above and a second
+  visible one would only repeat it. Result cards stay `h3`. `SearchView.test.tsx`
+  runs axe over the whole page with no rule disabled, and walks the headings to
+  assert no level is skipped.
 - **Open, and bigger than a browser pass**: the description tree keeps
   `role="tree"` while every node is its own tab stop. An ARIA tree is expected
   to be one tab stop walked with the arrow keys (roving focus), so tabbing
@@ -308,7 +524,9 @@ statement must cover these, because the platform cannot decide them:
 - **Primary colour** — configurable per deployment (`primaryColor`). The portal
   puts white text and icons on it, so the deployment that changes it owns the
   contrast: 4.5:1 for the header's text, 3:1 for large text and UI components
-  (the default palette meets both).
+  (the default palette meets both). Its `main` shade is also the UI theme's
+  brand colour: links are drawn in it, slightly darkened, on white, so a light
+  primary colour fails the 4.5:1 of link text as well.
 - **Section accent colours** — configurable per deployment (`menu` colours).
   They are used as a 4 px underline while the active item is also marked by its
   background, so they are not the sole indicator, but a deployment picking

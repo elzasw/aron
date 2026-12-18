@@ -1,15 +1,21 @@
 import { makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { systemApi } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import ApiErrorBar from "../errors/ApiErrorBar";
+import AppBar, { AppBarActionsSlotContext, AppBarSlotContext } from "./AppBar";
+import { type PageSidebar, PageSidebarContext, useSwipe } from "./swipe";
+import { APP_ACTIONS_HEIGHT, APP_BAR_HEIGHT } from "./appBarItem";
+import { AppChromeContext, FULL_CHROME, type AppChrome } from "./AppChrome";
 import AppHeader from "./AppHeader";
+import { STACKED } from "./breakpoints";
 import Breadcrumbs from "./Breadcrumbs";
 import FooterColumns from "./FooterColumns";
 import { PRIMARY_DARK } from "./palette";
+import useMediaQuery from "./useMediaQuery";
 
 /** Target of the skip link; also the element focused after a route change. */
 const MAIN_ID = "main-content";
@@ -24,7 +30,19 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     height: "100%",
+    boxSizing: "border-box",
     backgroundColor: tokens.colorNeutralBackground1,
+  },
+  // The phone's bar (AppBar) is kept free at the frame's end. An element of
+  // its own and not the frame's padding: a page longer than the frame grows
+  // past it, padding and all, and its footer would end under the bar.
+  barRoom: {
+    flexShrink: 0,
+    height: `${APP_BAR_HEIGHT}px`,
+  },
+  // and the page's bar of actions above it
+  barRoomWithActions: {
+    height: `${APP_BAR_HEIGHT + APP_ACTIONS_HEIGHT}px`,
   },
   // off-screen until focused: the first Tab of the page reveals it
   skipLink: {
@@ -41,6 +59,10 @@ const useStyles = makeStyles({
       top: tokens.spacingVerticalM,
       outline: `2px solid ${tokens.colorStrokeFocus2}`,
     },
+  },
+  // carries inert for a component it wraps, without a box of its own
+  inertWrapper: {
+    display: "contents",
   },
   main: {
     flexGrow: 1,
@@ -120,6 +142,11 @@ export default function AppLayout() {
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
   const shownPath = useRef<string | null>(null);
+  const [chrome, setChrome] = useState<AppChrome>(FULL_CHROME);
+  const stacked = useMediaQuery(STACKED);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { data: info } = useQuery({
     queryKey: ["system-info"],
     queryFn: () => systemApi.systemGetInfo(),
@@ -154,55 +181,147 @@ export default function AppLayout() {
   // the deployment's footer columns, on the page they are configured for; see
   // FooterColumns for why they are not on every page
   const columns = location.pathname === "/" ? config?.homePage?.footer : undefined;
+  // the phone's menu is a sidebar over the page, which it keeps out of reach
+  // as a page's own sidebar does; no bar, no menu
+  const menuShown = stacked && menuOpen;
+  // A phone's sidebars follow the finger's direction: the menu comes from the
+  // right on a swipe to the left, the page's own sidebar from the left on a
+  // swipe to the right, and each goes back the way it came.
+  const pageSidebar = useRef<PageSidebar | null>(null);
+  const setPageSidebar = useCallback((sidebar: PageSidebar | null) => {
+    pageSidebar.current = sidebar;
+  }, []);
+  // one sidebar at a time: the menu takes the place of the page's own
+  const onMenuOpenChange = useCallback((open: boolean) => {
+    const sidebar = pageSidebar.current;
+    if (open && sidebar?.open === true) {
+      sidebar.setOpen(false);
+    }
+    setMenuOpen(open);
+  }, []);
+  useSwipe(stacked, (direction) => {
+    const sidebar = pageSidebar.current;
+    const sidebarOpen = sidebar?.open === true;
+    if (direction === "left") {
+      if (sidebarOpen) {
+        sidebar.setOpen(false);
+      } else if (!menuOpen) {
+        setMenuOpen(true);
+      }
+      return;
+    }
+    if (menuOpen) {
+      setMenuOpen(false);
+    } else if (sidebar !== null && !sidebarOpen) {
+      sidebar.setOpen(true);
+    }
+  });
+  const frameInert = chrome.inert === true || menuShown;
+  const inertProps = frameInert ? { inert: true } : {};
+  const actionsRowShown = stacked && chrome.actionsRow === true;
 
-  return (
-    <div className={styles.root}>
-      {/* the fragment href documents the target; focus is moved by hand because
-          the SPA shell carries a <base href>, against which a bare #fragment
-          would resolve to the portal root instead of the current page */}
-      <a
-        className={styles.skipLink}
-        href={`#${MAIN_ID}`}
-        onClick={(event) => {
-          event.preventDefault();
-          focusMain();
-        }}
-      >
-        {t("nav.skipToContent")}
-      </a>
-      <AppHeader />
-      <ApiErrorBar />
-      <Breadcrumbs />
-      <main id={MAIN_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
-        <Outlet />
-      </main>
-      <footer className={styles.footer}>
-        {columns && (
-          <div className={styles.columns}>
-            <FooterColumns footer={columns} />
-          </div>
-        )}
-        <div className={mergeClasses(styles.utilities, columns && styles.withColumns)}>
-          {footerLinks.length > 0 && (
-            <nav aria-label={t("app.footer.label")} className={styles.footerLinks}>
-              {footerLinks.map((link) => (
-                <a key={link.url} className={styles.footerLink} href={link.url}>
-                  {/* a well-known link is labelled by the UI in the reader's
-                      language; a free link brings its own label */}
-                  {link.label ?? (link.code ? t(`app.footer.link.${link.code}`) : link.url)}
-                </a>
-              ))}
-            </nav>
-          )}
-          {/* the running version only where the deployment discloses it
-              (system.expose-version); withheld, the server sends none */}
-          {info?.version && (
-            <Text size={200} className={styles.version}>
-              {t("app.footer.version", { name: info.name, version: info.version })}
-            </Text>
-          )}
+  const footer = (
+    <footer className={styles.footer} {...inertProps}>
+      {columns && (
+        <div className={styles.columns}>
+          <FooterColumns footer={columns} />
         </div>
-      </footer>
-    </div>
+      )}
+      <div className={mergeClasses(styles.utilities, columns && styles.withColumns)}>
+        {footerLinks.length > 0 && (
+          <nav aria-label={t("app.footer.label")} className={styles.footerLinks}>
+            {footerLinks.map((link) => (
+              <a key={link.url} className={styles.footerLink} href={link.url}>
+                {/* a well-known link is labelled by the UI in the reader's
+                    language; a free link brings its own label */}
+                {link.label ?? (link.code ? t(`app.footer.link.${link.code}`) : link.url)}
+              </a>
+            ))}
+          </nav>
+        )}
+        {/* the running version only where the deployment discloses it
+            (system.expose-version); withheld, the server sends none */}
+        {info?.version && (
+          <Text size={200} className={styles.version}>
+            {t("app.footer.version", { name: info.name, version: info.version })}
+          </Text>
+        )}
+      </div>
+    </footer>
+  );
+
+  // a page may ask for less of the frame (AppChrome): a phone's full-screen
+  // view drops the header and the footer. A phone has the bar at the bottom,
+  // a page's own items in it and its actions in a bar above it (AppBar).
+  return (
+    <AppChromeContext.Provider value={setChrome}>
+      <PageSidebarContext.Provider value={setPageSidebar}>
+      <AppBarSlotContext.Provider value={barSlot}>
+        <AppBarActionsSlotContext.Provider value={actionsSlot}>
+          <div className={styles.root}>
+            {/* the fragment href documents the target; focus is moved by hand
+                because the SPA shell carries a <base href>, against which a
+                bare #fragment would resolve to the portal root instead of the
+                current page */}
+            <a
+              className={styles.skipLink}
+              href={`#${MAIN_ID}`}
+              onClick={(event) => {
+                event.preventDefault();
+                focusMain();
+              }}
+              {...inertProps}
+            >
+              {t("nav.skipToContent")}
+            </a>
+            {/* the frame made inert while a page asks (AppChrome) - all of it
+                but the errors, which must still be announced, and the phone's
+                bar */}
+            {chrome.top && (
+              <div className={styles.inertWrapper} {...inertProps}>
+                <AppHeader />
+              </div>
+            )}
+            <ApiErrorBar />
+            {chrome.top && (
+              <div className={styles.inertWrapper} {...inertProps}>
+                <Breadcrumbs />
+              </div>
+            )}
+            {/* a page keeps its own content out of reach under its own
+                sidebar; under the menu's the frame does it for the page */}
+            <main
+              id={MAIN_ID}
+              ref={mainRef}
+              tabIndex={-1}
+              className={styles.main}
+              {...(menuShown ? { inert: true } : {})}
+            >
+              <Outlet />
+            </main>
+            {chrome.footer && footer}
+            {stacked && (
+              <div
+                aria-hidden="true"
+                className={mergeClasses(
+                  styles.barRoom,
+                  actionsRowShown && styles.barRoomWithActions,
+                )}
+              />
+            )}
+            {stacked && (
+              <AppBar
+                slotRef={setBarSlot}
+                actionsSlotRef={setActionsSlot}
+                actionsInert={frameInert}
+                menuOpen={menuShown}
+                onMenuOpenChange={onMenuOpenChange}
+              />
+            )}
+          </div>
+        </AppBarActionsSlotContext.Provider>
+      </AppBarSlotContext.Provider>
+      </PageSidebarContext.Provider>
+    </AppChromeContext.Provider>
   );
 }

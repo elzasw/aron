@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * The optional {@code relevance:} section of searchConfig.yaml - the query-side
- * ranking weights (doc/search-relevance.md §4.3). Every key is optional; the
+ * ranking weights (doc-design/search-relevance.md §4.3). Every key is optional; the
  * built-in defaults apply to anything unset, so a deployment without the
  * section still ranks sensibly. Changes take effect after a restart, no
  * reindex.
@@ -17,6 +17,13 @@ public class RelevanceSettingsDto {
 
 	/** Retry with any-word matching when the strict query yields no hits. */
 	private Boolean relaxOnNoHits;
+
+	/**
+	 * Inflection-aware matching where the content locale has a stemmer (R-17;
+	 * Czech shipped). Default on; {@code false} disables the stemmed gate and
+	 * tiers - query-side only, so toggling needs no reindex.
+	 */
+	private Boolean stemming;
 
 	/**
 	 * Minimum token length for automatic partial (substring) matching; shorter
@@ -53,6 +60,14 @@ public class RelevanceSettingsDto {
 
 	public void setRelaxOnNoHits(Boolean relaxOnNoHits) {
 		this.relaxOnNoHits = relaxOnNoHits;
+	}
+
+	public Boolean getStemming() {
+		return stemming;
+	}
+
+	public void setStemming(Boolean stemming) {
+		this.stemming = stemming;
 	}
 
 	public Integer getPartialMinLength() {

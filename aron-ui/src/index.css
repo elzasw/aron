@@ -7,8 +7,12 @@ body,
 
 /* The application frame is exactly one viewport tall (AppLayout), so a page
    longer than the viewport paints past it. This keeps the ground under that
-   overflow the same colour as the frame - it mirrors webLightTheme's
-   colorNeutralBackground1, the theme main.tsx applies. */
+   overflow the same colour as the frame - it mirrors colorNeutralBackground1 of
+   the theme main.tsx applies (theme.ts), white in every Fluent light theme.
+   color-scheme says so to
+   the browser too: without it a dark-mode browser paints dark scrollbars on
+   the light page, which read as dark bars along the scrolling panes. */
 html {
   background-color: #ffffff;
+  color-scheme: light;
 }

@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApuType, type ApuDetail, type UiConfig } from "../api/generated";
-import i18n, { DEFAULT_LANGUAGE } from "../i18n";
 import ApuPage from "../pages/ApuPage";
 import { expectNoA11yViolations } from "../test/a11y";
+import { renderWithProviders } from "../test/render";
 import AppLayout from "./AppLayout";
 
 const RECORD_NAME = "Vaclav Kucera reports on the sale of the estate";
@@ -31,6 +30,7 @@ const config: UiConfig = {
   localizations: ["en"],
   menuItems: [],
   footerLinks: [],
+  citations: [],
 };
 
 vi.mock("../api/client", () => ({
@@ -44,26 +44,48 @@ vi.mock("../api/client", () => ({
 }));
 
 function renderAt(path: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="fund" element={<h1>Archival fonds</h1>} />
-            <Route path="apu/:uuid" element={<ApuPage />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithProviders(
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="fund" element={<h1>Archival fonds</h1>} />
+        <Route path="apu/:uuid" element={<ApuPage />} />
+      </Route>
+    </Routes>,
+    { initialEntries: [path] },
   );
 }
 
 const trail = () => screen.getByRole("navigation", { name: "Breadcrumb" });
+const trailLinks = () => within(trail()).getAllByRole("link").map((link) => link.textContent);
+
+/** Pixels per character in the stand-in layout below. */
+const CHARACTER = 8;
+
+/**
+ * jsdom has no layout, so the strip gets a stand-in: every character is
+ * {@link CHARACTER} pixels wide and nothing is ever clipped - the trail is
+ * crowded exactly when its text is wider than the strip.
+ */
+function stripWidth(width: number) {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return this.tagName === "OL" ? width : (this.textContent ?? "").length * CHARACTER;
+  });
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+    return (this.textContent ?? "").length * CHARACTER;
+  });
+}
+
+async function hiddenLevels() {
+  fireEvent.click(within(trail()).getByRole("button", { name: "Show hidden levels" }));
+  const menu = await screen.findByRole("menu");
+  return within(menu)
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent);
+}
 
 describe("Breadcrumbs", () => {
-  beforeEach(async () => {
-    await i18n.changeLanguage(DEFAULT_LANGUAGE);
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("names the section the reader is in", () => {
@@ -74,18 +96,76 @@ describe("Breadcrumbs", () => {
 
   // one location, one trail: the record's place in the archival description
   // continues the strip instead of repeating it inside the page
-  it("continues into the record's place in the description", async () => {
+  it("shows the whole place of the record when the strip holds it", async () => {
+    stripWidth(1000);
     renderAt("/apu/record");
     await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
 
     expect(screen.getAllByRole("navigation", { name: "Breadcrumb" })).toHaveLength(1);
-    expect(within(trail()).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(trailLinks()).toEqual([
       "Home",
       "Archival records",
       "Archive of the town of Pardubice",
       "III. Files",
     ]);
     expect(within(trail()).getByText(RECORD_NAME)).toHaveAttribute("aria-current", "page");
+    expect(within(trail()).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  // the trail holds one line however deep the description is: the levels
+  // furthest from the reader fold into the "⋯" menu first, one click away
+  it("folds the furthest levels into a menu when the strip is narrower", async () => {
+    stripWidth(600);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+
+    expect(trailLinks()).toEqual(["Home", "III. Files"]);
+    expect(within(trail()).getByText(RECORD_NAME)).toBeInTheDocument();
+    expect(await hiddenLevels()).toEqual(["Archival records", "Archive of the town of Pardubice"]);
+  });
+
+  // where the reader stands matters most: the parent goes before the current
+  // page gives up any of its width
+  it("keeps the current page whole before any of its ancestors", async () => {
+    stripWidth(450);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+
+    expect(trailLinks()).toEqual(["Home"]);
+    expect(within(trail()).getByText(RECORD_NAME)).toHaveAttribute("aria-current", "page");
+    expect(await hiddenLevels()).toEqual([
+      "Archival records",
+      "Archive of the town of Pardubice",
+      "III. Files",
+    ]);
+  });
+
+  it("brings folded levels back when the strip widens", async () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    stripWidth(450);
+    renderAt("/apu/record");
+    await screen.findByRole("heading", { level: 1, name: RECORD_NAME });
+    expect(trailLinks()).toEqual(["Home"]);
+
+    stripWidth(1000);
+    act(() => observers.forEach((notify) => notify([], {} as ResizeObserver)));
+
+    expect(trailLinks()).toEqual([
+      "Home",
+      "Archival records",
+      "Archive of the town of Pardubice",
+      "III. Files",
+    ]);
   });
 
   it("has no accessibility violations", async () => {

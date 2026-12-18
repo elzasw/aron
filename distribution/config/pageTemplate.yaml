@@ -34,8 +34,9 @@ localizations:
 
 # Hlavni barva portalu. Klic zde neni: bez nej plati vychozi paleta portalu
 # (odpovida staremu portalu). Nasazeni, ktere ma vlastni barvu, uvede oba odstiny
-# - tmavsi nese zahlavi, svetlejsi aktivni polozku nabidky a plochu pod ikonou
-# zaznamu ve vysledcich:
+# - tmavsi nese zahlavi a vybrany zaznam ve stromu, svetlejsi aktivni polozku
+# nabidky, plochu pod ikonou zaznamu ve vysledcich a z nej odvozene odstiny
+# odkazu, tlacitek, zvyrazneni a fokusu:
 #
 #primaryColor:
 #  dark: hsl(272, 14%, 21%)

@@ -142,6 +142,44 @@ model UiConfig {
 	 * search box alone.
 	 */
 	homePage?: HomePage;
+
+	/**
+	 * Citation forms this deployment offers, in display order, and the record
+	 * types each of them covers - the record page offers a citation only where
+	 * a form covers the record's type, so a reader is never offered one that
+	 * cannot be produced.
+	 *
+	 * A list because archival practice knows several citation norms: adding a
+	 * second one is deployment configuration, not a contract change. Empty when
+	 * the deployment configures none, which turns the feature off.
+	 */
+	citations: CitationForm[];
+
+	/**
+	 * Whether this deployment takes orders of archival material: a reader
+	 * collects records into a basket and sends an order to the archive that
+	 * keeps them. Absent means it does not, and a client then offers nothing of
+	 * the feature - not even a basket filled on an earlier visit.
+	 *
+	 * Which records can be ordered is said per record (`ApuDetail.orderable`),
+	 * what an order says about one by `Apu.getOrderItem`. Taking the order is
+	 * not part of this API: it is sent to the deployment's order service,
+	 * which is published beside the portal at `/api/orders`.
+	 */
+	orders?: boolean;
+
+	/**
+	 * Where a reader completes an order the order service has taken - another
+	 * application of the deployment. A client opens, in a new browser tab, this
+	 * address with the order number the service answered appended,
+	 * percent-encoded; nothing else is added, so the address ends the way its
+	 * target needs (`.../order/`, `...?order=`). Always an absolute `http(s)`
+	 * address.
+	 *
+	 * Absent when the deployment configures none, or takes no orders: a sent
+	 * order then needs no further step.
+	 */
+	orderCommitUrl?: string;
 }
 
 /**
@@ -220,6 +258,26 @@ enum MenuItemCode {
 	ORIGINATOR,
 	NEWS,
 	HELP,
+}
+
+/**
+ * One citation form the deployment offers. What a citation *says* - which
+ * identifiers appear, in which order, with which abbreviations - is agreed
+ * between the deployment and its archivists per citation norm, so this contract
+ * carries only a form's identity, its name and where it applies.
+ */
+model CitationForm {
+	/** Stable code of the form as configured (e.g. `DEFAULT`, `CSN_ISO_690`). */
+	code: string;
+
+	/** Server-localized display name of the form. */
+	label: string;
+
+	/**
+	 * Record types the form covers. A record of any other type has no citation
+	 * of this form.
+	 */
+	apuTypes: ApuType[];
 }
 
 /**
@@ -368,8 +426,10 @@ model LinkTile extends HomeTile {
  * search page receives them as ordinary constraints the reader can see in the
  * sidebar and undo - a tile is a starting point, not a locked scope.
  *
- * `apuType` is required: filters are validated against the section's configured
- * facets, and the general search (no section) has none.
+ * `apuType` is required: a tile's filters are validated against the section's
+ * configured facets at startup, so a tile can never lead into a search the
+ * server then rejects. The general search's built-in facets are deliberately
+ * not offered here - a tile names a destination, and "everything" is not one.
  */
 model SearchTile extends HomeTile {
 	@invisible(Lifecycle)
@@ -393,10 +453,16 @@ namespace Search {
 	 * Typed facet definitions of one section, in the deployment-configured
 	 * order. Labels are server-localized (deployment configuration is the
 	 * label source).
+	 *
+	 * Without `apuType` these are the general search's **built-in** facets
+	 * (reserved codes, see `SearchFilter.facet`): they carry no deployment
+	 * configuration, because a search spanning every record type cannot be
+	 * scoped by a section's item types. Their labels are server-localized all
+	 * the same, so a client needs no vocabulary of its own.
 	 */
 	@get
 	@route("/api/v1/facets")
-	op getFacets(@query apuType: ApuType, ...LangParam): FacetDef[];
+	op getFacets(@query apuType?: ApuType, ...LangParam): FacetDef[];
 
 	/**
 	 * Searches APUs of one type. Facet results follow multi-select semantics:
@@ -516,11 +582,70 @@ model FacetDef {
 
 	/** Bucket limit when expanded (ENUM facets); unset = no limit. */
 	maxDisplayedItems?: int32;
+
+	/**
+	 * Offered only while EVERY one of these conditions holds; absent = offered
+	 * whenever its `display` says so.
+	 *
+	 * A deployment writes such a facet for a narrowing that only makes sense
+	 * further in: an archival description offers the register facet of the
+	 * register kind the reader picked, not all seven at once. The client
+	 * evaluates it, because whether a condition holds depends on the filters the
+	 * client holds - the definitions of a section are the same for everyone and
+	 * stay cacheable.
+	 *
+	 * A filter on a facet whose conditions stop holding is **dropped**: the
+	 * reader removed the selection the constraint depended on, and a constraint
+	 * with no ground left is not one they could act on. The server keeps
+	 * accepting such a filter, so a shared link stays answerable while the
+	 * client settles it.
+	 */
+	offeredWhen?: FacetValueCondition[];
+
+	/**
+	 * Per-option explanations of an enumerated facet - what "technical drawing"
+	 * covers, where the value alone does not say. Server-localized like every
+	 * other display text here.
+	 *
+	 * Not on the buckets, where they would seem to belong: bucket counts come
+	 * from `search`, which takes no language. A client matches an entry to an
+	 * option the same way the conditions do, by value or by displayed label.
+	 */
+	optionTooltips?: FacetOptionTooltip[];
+}
+
+/**
+ * "That facet has this value selected" - one condition of `FacetDef.offeredWhen`.
+ *
+ * The named facet's own selection is a set, so the condition holds when ANY of
+ * its selected values matches (the reader may be looking at several kinds of
+ * register at once). `value` is matched against a selected value or against the
+ * label that value is displayed under, because a deployment naming a reference
+ * facet's option thinks of its name, not of its uuid.
+ */
+model FacetValueCondition {
+	/** Code of the facet whose selection is examined. */
+	facet: string;
+
+	/** The value that facet must have selected. */
+	value: string;
+}
+
+/** One option's explanation (see `FacetDef.optionTooltips`). */
+model FacetOptionTooltip {
+	/** The option this belongs to - its value, or the label it is shown under. */
+	value: string;
+
+	tooltip: string;
 }
 
 /** Search request over APUs. */
 model ApuSearchRequest {
-	/** Section restriction; unset = search across all types (general search, no facets). */
+	/**
+	 * Section restriction; unset = search across all types (the general
+	 * search), whose facets are the built-in ones - `getFacets` without an
+	 * `apuType` lists them.
+	 */
 	apuType?: ApuType;
 
 	/** Fulltext query over the APU name and description; unset = match all. */
@@ -551,6 +676,15 @@ model ApuSearchRequest {
 	 */
 	@minValue(1)
 	totalUpTo?: int32;
+
+	/**
+	 * Whether to compute and return the facets (`facets`) and the per-type
+	 * counts (`typeCounts`). Both describe the whole matching set, not the
+	 * page, so a client that keeps them from an earlier answer turns this off
+	 * when it only pages within an unchanged search: the server then skips
+	 * every aggregation and the response carries neither field.
+	 */
+	facets?: boolean = true;
 }
 
 /**
@@ -559,7 +693,11 @@ model ApuSearchRequest {
  * always sort last.
  */
 enum SortMode {
-	/** The server decides: RELEVANCE when a query is present, NAME otherwise. */
+	/**
+	 * The server decides: RELEVANCE when a query is present, otherwise the
+	 * default the deployment configures for the section, or for the general
+	 * search - DATE_ASC when it configures none.
+	 */
 	AUTO,
 
 	/** Best match first; ties in Czech-alphabetical order. */
@@ -620,7 +758,13 @@ model SearchFilter {
 	 */
 	kind: FilterKind;
 
-	/** Code of the facet the filter applies to. */
+	/**
+	 * Code of the facet the filter applies to - a deployment-configured facet of
+	 * the section, or one of the reserved built-in codes the general search
+	 * offers (`~DATE`, `~TYPE`, `~RELATED`). A leading tilde cannot occur in an
+	 * item-type code, so a reserved code can never collide with a configured
+	 * facet.
+	 */
 	facet: string;
 }
 
@@ -648,6 +792,18 @@ model RangeFilter extends SearchFilter {
 	kind: FilterKind.RANGE;
 	from?: string;
 	to?: string;
+
+	/**
+	 * Whether records carrying no dating in this facet's field match as well.
+	 * Off by default, so the filter means what it says - a record with no date
+	 * is not in 1805-1852. It exists because in a result set mixing dated and
+	 * undated records (the general search: access points and archives are often
+	 * undated) excluding them silently hides records the reader's query did
+	 * match, for a reason the reader cannot see. `DatingFacetResult.undatedCount`
+	 * is what makes that number visible, and this flag is how the reader acts
+	 * on it.
+	 */
+	includeUndated?: boolean = false;
 }
 
 /** Which end of the relation the APUs named by a `RelatedFilter` sit on. */
@@ -709,21 +865,29 @@ model ApuSearchResponse {
 	 */
 	queryMode: QueryMode;
 
+	/**
+	 * The order the items are in: the requested mode, or what AUTO resolved
+	 * to - never AUTO itself, so a client can show the order it got.
+	 */
+	sort: SortMode;
+
 	items: ApuSearchItem[];
 
 	/**
 	 * Per-facet results of the section (multi-select semantics), each shaped by
 	 * its facet kind - see the `FacetResult` specializations. A facet's full
 	 * option list (beyond the bucket limit) comes from `getFacetOptions`.
+	 * Absent when the request asked for `facets: false`.
 	 */
-	facets: FacetResult[];
+	facets?: FacetResult[];
 
 	/**
 	 * Matching APUs per type, count descending. The query and all filters
 	 * apply; the request's own `apuType` restriction does NOT - a user browsing
 	 * one section still sees the other sections' counts and can switch there.
+	 * Absent when the request asked for `facets: false`.
 	 */
-	typeCounts: TypeCount[];
+	typeCounts?: TypeCount[];
 }
 
 /** Number of matching APUs of one type. */
@@ -905,6 +1069,20 @@ model DatingFacetResult extends FacetResult {
 
 	/** Absent when no matching document carries a dating. */
 	bounds?: DatingBounds;
+
+	/**
+	 * How many matching records carry no dating in this facet's field - the ones
+	 * a dating filter leaves out unless `RangeFilter.includeUndated` is set.
+	 * Counted like `bounds`, with the facet's own RANGE filter excluded, so the
+	 * number does not change when the reader moves the slider.
+	 *
+	 * Zero is the normal answer wherever every record is dated (an archival
+	 * description, a fond), which is why a client should offer the
+	 * include-undated choice only when this count is greater than zero:
+	 * whether the choice is meaningful is a property of the data, not of the
+	 * deployment's configuration.
+	 */
+	undatedCount?: int64;
 }
 
 /** One value bucket of an enumerated facet. */
@@ -1022,6 +1200,132 @@ namespace Apu {
 		/** Not modified - the client's cached representation is still valid. */
 		@statusCode statusCode: 304;
 	};
+
+	/**
+	 * Citations of one APU - one entry per configured citation form covering the
+	 * record's type, in configured order (`UiConfig.citations` says which those
+	 * are, so a client knows before asking whether to offer the action).
+	 *
+	 * The text is rendered server-side because an archival citation is archival
+	 * grammar, not string formatting: it is composed from the record, the fund
+	 * it belongs to and that fund's institution, its wording is agreed with the
+	 * archives, and it may draw on description items no detail response carries
+	 * (a source system can prepare a value for citation without displaying it).
+	 * A client copies it verbatim; it never re-composes or reformats one.
+	 *
+	 * Responses carry no `ETag`: the text follows deployment configuration
+	 * rather than the record alone, and a citation norm may date the access.
+	 *
+	 * A form that cannot render this record - an archival description whose
+	 * fund is missing, say - is left out rather than reported, since a reader
+	 * can do nothing about it. When no form renders, the response is a 422 and
+	 * which piece was missing is logged on the server: that is a data error,
+	 * diagnosis for whoever looks into the data, while the reader gets the UI's
+	 * own localized message. The reason travels in the response body only where
+	 * a deployment asks for it (`server.error.include-message`), which a public
+	 * portal does not - the same body would then carry exception text on a 500.
+	 */
+	@get
+	@route("/api/v1/apu/{uuid}/citations")
+	op getCitations(@path uuid: string, ...LangParam): Citation[];
+
+	/**
+	 * What an order says about one APU - the record as the archive's reading
+	 * room needs it identified (its fund, its identifiers, where it is stored)
+	 * and the institution the order goes to. A client puts it into the
+	 * reader's basket and later sends it, unchanged, to the order service.
+	 *
+	 * Composed server-side by the deployment's order script for the reason a
+	 * citation is: it draws on the record's fund and that fund's institution,
+	 * and on description items a detail response need not carry.
+	 *
+	 * Offered only for records whose detail says `orderable`. Any other record
+	 * and a record the script cannot describe - an archival description whose
+	 * fund is missing, say - are a 422; which piece was missing is logged on
+	 * the server and travels in the body only where a deployment asks for it,
+	 * as with `getCitations`. Responses carry no `ETag`: the content follows
+	 * the deployment's script rather than the record alone.
+	 */
+	@get
+	@route("/api/v1/apu/{uuid}/order-item")
+	op getOrderItem(@path uuid: string, ...LangParam): OrderItem;
+}
+
+/**
+ * Content of digital-object and attachment files. Which URL to call never
+ * comes from here alone: every file in a detail response carries its
+ * ready-to-use `url`/`dziUrl` (which may point at an external image server) -
+ * these endpoints are where portal-served ones lead.
+ */
+@tag("dao")
+@route("/api/v1/daofile")
+namespace DaoFile {
+	/**
+	 * Content of one file, streamed with its real MIME type. Serves stored
+	 * files and referenced files the deployment allows (`files.referenced-dirs`);
+	 * externally hosted files are never proxied - their `url` points at the
+	 * external server directly. Supports conditional and range requests.
+	 */
+	@get
+	@route("/{id}")
+	op getContent(
+		/** The file's `FileInfo.id`. */
+		@path id: string,
+
+		/** True = download disposition (attachment); default is inline. */
+		@query download?: boolean,
+
+		@header("If-None-Match") ifNoneMatch?: string,
+
+		@header("If-Modified-Since") ifModifiedSince?: string,
+	): {
+		@statusCode statusCode: 200;
+
+		@header("ETag") eTag?: string;
+
+		@header("Last-Modified") lastModified?: string;
+
+		/** Placeholder - the response carries the file's real MIME type. */
+		@header contentType: "application/octet-stream";
+
+		@body body: bytes;
+	} | {
+		/** Not modified - the client's cached representation is still valid. */
+		@statusCode statusCode: 304;
+	};
+
+	/**
+	 * Deep Zoom descriptor of a TILE file. Tile images resolve relative to
+	 * this URL (`image_files/...`), which is how deep-zoom viewers fetch them.
+	 */
+	@get
+	@route("/{id}/tiles/image.dzi")
+	op getDziDescriptor(
+		/** The TILE file's `FileInfo.id`. */
+		@path id: string,
+	): {
+		@header contentType: "application/xml";
+
+		@body body: bytes;
+	};
+
+	/** One tile image of a TILE file's Deep Zoom pyramid. */
+	@get
+	@route("/{id}/tiles/image_files/{level}/{tile}")
+	op getTileImage(
+		/** The TILE file's `FileInfo.id`. */
+		@path id: string,
+
+		/** Pyramid level. */
+		@path level: int32,
+
+		/** Tile file name: `{column}_{row}.{format}`. */
+		@path tile: string,
+	): {
+		@header contentType: "image/jpeg" | "image/png";
+
+		@body body: bytes;
+	};
 }
 
 /** Directions of the incremental tree navigation. */
@@ -1083,11 +1387,20 @@ model ApuDetail {
 	/** Display-ready parts in display order; parts with no visible items are omitted. */
 	parts: DetailPart[];
 
-	/** Attachments (metadata only; binary serving arrives with a later slice). */
+	/** Attachments, with ready-to-use file URLs. */
 	attachments: AttachmentInfo[];
 
-	/** Digital objects (metadata only; file/tile serving arrives with a later slice). */
+	/** Digital objects, with ready-to-use file/tile URLs. */
 	digitalObjects: DigitalObjectInfo[];
+
+	/**
+	 * Present and `true` when this record can be ordered (`Apu.getOrderItem`):
+	 * the deployment takes orders, of this record type, and the record carries
+	 * what the deployment requires of an orderable one (a storage unit, say).
+	 * Decided by the server because that requirement may rest on description
+	 * items that are not displayed and therefore not in `parts`.
+	 */
+	orderable?: boolean;
 }
 
 /** Reference to another APU, resolved with its display data. */
@@ -1247,7 +1560,7 @@ enum DetailItemKind {
 }
 
 
-/** Attachment of an APU (metadata; binary serving arrives with a later slice). */
+/** Attachment of an APU. */
 model AttachmentInfo {
 	/** Display name. */
 	name: string;
@@ -1264,13 +1577,45 @@ model DigitalObjectInfo {
 
 	permalink?: string;
 
+	/**
+	 * License code of the object, as delivered by the source system - the
+	 * machine-readable form. What a reader sees of it is `footer`.
+	 */
+	license?: string;
+
+	/**
+	 * The deployment's attribution statement for this object - shown with the
+	 * object wherever it is viewed. Server-resolved from the deployment's
+	 * daoFooter configuration in the requested language; absent when the
+	 * deployment configures none.
+	 */
+	footer?: DaoFooter;
+
 	/** Files of the object in display order. */
 	files: FileInfo[];
 }
 
+/**
+ * Attribution shown with a digital object: a dedication (the deployment's
+ * standing credit line) and the license statement matched to the object's
+ * license code (with a `default` entry as the fallback). Prose is text runs -
+ * links travel inside the sentence and the client renders anchors, never
+ * configured markup (the home-page footer's rule).
+ */
+model DaoFooter {
+	/** The deployment's standing credit line, when configured. */
+	dedication?: TextRun[];
+
+	/** The license statement matched to the object's license code. */
+	license?: TextRun[];
+
+	/** Ready-to-use URL of the license mark image, when the entry names one. */
+	licenseImage?: string;
+}
+
 /** One file of a digital object or attachment. */
 model FileInfo {
-	/** File id for the (future) file-serving endpoints. */
+	/** File id - the key of the `DaoFile` endpoints. */
 	id: string;
 
 	/** Role of the file within its digital object. */
@@ -1286,6 +1631,27 @@ model FileInfo {
 
 	/** The file a viewer should open first. */
 	selected?: boolean;
+
+	/**
+	 * 1-based page position within the digital object. Files of different
+	 * roles sharing a position are renditions of the same page; clients match
+	 * them by this value, never by list order.
+	 */
+	position?: int32;
+
+	/**
+	 * Ready-to-use content URL - portal-served or external, the server
+	 * decides; clients never assemble file URLs. Absent when the content is
+	 * not servable (e.g. a tile pyramid, which is reached via `dziUrl`, or a
+	 * referenced file outside the deployment's allowed directories).
+	 */
+	url?: string;
+
+	/**
+	 * Deep Zoom descriptor URL of a TILE file - portal-served or an external
+	 * image server's, the server decides. Tile images resolve relative to it.
+	 */
+	dziUrl?: string;
 }
 
 /** Roles of digital-object files. */
@@ -1298,4 +1664,101 @@ enum FileType {
 
 	/** Deep-zoom tile source. */
 	TILE,
+}
+
+/**
+ * One record as an order names it, with the institution the order goes to.
+ *
+ * The property names are those of the order service's contract
+ * (`archivalie`, `badatelna`, ...), deliberately: the order script of a
+ * deployment produces this object, the order service consumes it, and the
+ * portal only carries it from one to the other.
+ */
+model OrderItem {
+	/** The ordered record. */
+	archivalie: OrderedRecord;
+
+	/** The archive keeping the record - the addressee of the order. */
+	institution: OrderInstitution;
+
+	/**
+	 * The reading room the record is ordered into, where the deployment's
+	 * script distinguishes several of one archive. Records of different
+	 * reading rooms go into separate orders.
+	 */
+	badatelna?: OrderReadingRoom;
+}
+
+/** Identification of an ordered record, as the reading room needs it. */
+model OrderedRecord {
+	/** Number of the record's fund in the national register (NAD). */
+	cisloNad: int32;
+
+	/** Sub-number of the fund (the part after the slash of `12/3`). */
+	dilciList?: int32;
+
+	/** Name of the record's fund. */
+	nazevArchivnihoSouboru?: string;
+
+	/** Storage unit (box, book, ...) the record is kept in. */
+	ukladaciJednotka?: string;
+
+	/** Identifier of the record's archival information package. */
+	aipId?: string;
+
+	/** Reference code and inventory number, as one text. */
+	archivniIdentifikator?: string;
+
+	/** Every other identifier the description carries, as one text. */
+	jineOznaceni?: string;
+
+	/** The record's name. */
+	popis?: string;
+
+	/** Name of the record's form. */
+	formNazev?: string;
+
+	/** The record's name preceded by those of its ancestors, root first. */
+	uplnyPopis?: string;
+
+	/**
+	 * Public address of the record. Filled by the client that takes the item
+	 * into a basket - only it knows the address the portal is published at.
+	 */
+	url?: string;
+
+	/** Dating of the record, as text. */
+	datace?: string;
+}
+
+/** The archive an order is addressed to. */
+model OrderInstitution {
+	name: string;
+
+	/** Code of the archive - what the order service routes the order by. */
+	code: string;
+}
+
+/** A reading room of an archive. */
+model OrderReadingRoom {
+	name: string;
+
+	code: string;
+}
+
+/** One rendered citation of a record, in one citation form. */
+model Citation {
+	/** Code of the form this text follows (`CitationForm.code`). */
+	code: string;
+
+	/** Server-localized display name of the form. */
+	label: string;
+
+	/**
+	 * The citation itself, ready to be copied verbatim into a bibliography.
+	 * Plain text, in the deployment's own citation language - the wording is
+	 * the archives' agreement, not product UI, so it does not follow `lang`
+	 * unless the configured form itself distinguishes languages.
+	 */
+	text: string;
 }

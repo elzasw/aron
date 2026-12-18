@@ -30,18 +30,28 @@ search:
 import:
   input-dir: ./src/test/resources/test-config/import
 
+# @SpringBootTest turns metrics export off; MonitoringTest asserts the Prometheus
+# series the shipped csc-metrics.json selects, so the suite turns it back on here
+# rather than with @AutoConfigureObservability, which would fork a context
 management:
-  health:
-    elasticsearch:
-      enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 types-config: ./src/test/resources/test-config/types.yaml
-transformation-agent-url: "http://localhost:8088/ws/ApuTransformManager"
+# nothing listens here: the scheduled sender's batches fail and change nothing, so
+# the suite never asks a Transfagent running on this machine, and ApuRequestQueueTest
+# decides alone what happens to a request
+transformation-agent-url: "http://127.0.0.1:9/ws/ApuTransformManager"
 
 files:
   storage: ./target/test-data/fileStorage
   transfer:
     path: ./target/test-data/aronFileTransfer
+  # referenced DAO files are served only from here; DaoServingTest also proves
+  # a path outside this root is refused
+  referenced-dirs: ./target/test-data/referencedFiles
 
 tile:
   folder: ./target/test-data/tiles
@@ -51,6 +61,12 @@ tile:
 system:
   expose-version: true
 
+# the suite asserts the diagnosis a failing request carries, which a deployment
+# only sees once it opts in (CitationTest); production leaves this off
+server:
+  error:
+    include-message: always
+
 webResources:
   pageTemplate: ./src/test/resources/test-config/pageTemplate.yaml
   news: ./src/test/resources/test-config/news.yaml
@@ -59,6 +75,13 @@ webResources:
   logo: ./src/test/resources/test-config/logo.svg
   topImage: ./src/test/resources/test-config/book.png
   resultLayout: ./src/test/resources/test-config/resultLayout.yaml
+  # the SHIPPED citation configuration and script: their agreed wording is what
+  # CitationTest pins, so the suite guards the deployment artifact itself
+  citation: ../distribution/config/citation.yaml
+  # likewise the SHIPPED order configuration and script (OrderTest)
+  order: ../distribution/config/order.yaml
   images: ./src/test/resources/test-config/images
+  # attribution of digital objects; DaoServingTest asserts the resolved footer
+  daoFooter: ./src/test/resources/test-config/daoFooter.yaml
 
 help-url: http://help.test.example

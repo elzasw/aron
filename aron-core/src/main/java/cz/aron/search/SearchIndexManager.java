@@ -1,26 +1,19 @@
 package cz.aron.search;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.zip.CRC32;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-import com.google.common.collect.Iterables;
-
+import cz.aron.commons.Batches;
 import cz.aron.domain.types.TypesHolder;
-import cz.aron.mapper.KryoSerializer;
 import cz.aron.repository.ApuEntityRepository;
 import cz.aron.repository.RelationRepository;
-import cz.aron.service.ApuService;
 import cz.aron.service.IdService;
 
 /**
@@ -39,13 +32,18 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 
 	private static final Logger log = LoggerFactory.getLogger(SearchIndexManager.class);
 
+	/**
+	 * Version of the document-building code. Bump it when a code change alters
+	 * indexed values for unchanged configuration - the next startup reindexes.
+	 * 2: nameSort computed from a capped name prefix.
+	 */
+	static final int DOCUMENT_VERSION = 2;
+
 	private final IndexingService indexingService;
 
 	private final ApuEntityRepository apuEntityRepository;
 
 	private final RelationRepository relationRepository;
-
-	private final ApuService apuService;
 
 	private final TypesHolder typesHolder;
 
@@ -53,19 +51,15 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 
 	private final ContentLocale contentLocale;
 
-	// self-reference through the Spring proxy so @Transactional on batch methods is honored
-	// (calling them directly from reindexAll would be self-invocation and bypass the proxy)
-	@Lazy
-	@Autowired
-	private SearchIndexManager self;
+	private final IndexSynchronizer indexSynchronizer;
 
 	public SearchIndexManager(IndexingService indexingService, ApuEntityRepository apuEntityRepository,
-			ApuService apuService, TypesHolder typesHolder, RelationRepository relationRepository,
-			IdService idService, ContentLocale contentLocale) {
+			TypesHolder typesHolder, RelationRepository relationRepository,
+			IdService idService, ContentLocale contentLocale, IndexSynchronizer indexSynchronizer) {
 		this.contentLocale = contentLocale;
+		this.indexSynchronizer = indexSynchronizer;
 		this.indexingService = indexingService;
 		this.apuEntityRepository = apuEntityRepository;
-		this.apuService = apuService;
 		this.typesHolder = typesHolder;
 		this.relationRepository = relationRepository;
 		this.idService = idService;
@@ -95,6 +89,18 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 		} else {
 			indexingService.createSchema();
 		}
+		// what an import committed but did not finish writing to the index (IndexSynchronizer) - after
+		// a rebuild every document is fresh already, and the same call then only clears the marks
+		if (indexSynchronizer.hasPendingWork()) {
+			log.info("Search index has synchronization work left from before the start.");
+		}
+		// a restart is how a fixed configuration or an upgraded engine arrives, and a rebuild may have
+		// written a record set aside before - only an attempt clears its row
+		int rejected = indexSynchronizer.retryRejected();
+		if (rejected > 0) {
+			log.info("Retrying {} records the search index rejected before.", rejected);
+		}
+		indexSynchronizer.synchronize();
 		log.info("Search index bootstrap completed.");
 	}
 
@@ -106,11 +112,12 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 	 * Fingerprint of everything that decides the content of an indexed document:
 	 * the types.yaml indexed fields and the search locale, whose collation key is
 	 * baked into {@code nameSort}. A change of either invalidates the indexed
-	 * data, so both have to be part of one marker.
+	 * data, so both have to be part of one marker. {@link #DOCUMENT_VERSION}
+	 * covers code changes to how a document is built.
 	 */
 	static long schemaCrc(long indexedFieldsCrc, String languageTag) {
 		var crc = new CRC32();
-		crc.update((indexedFieldsCrc + "|" + languageTag).getBytes(StandardCharsets.UTF_8));
+		crc.update((indexedFieldsCrc + "|" + languageTag + "|" + DOCUMENT_VERSION).getBytes(StandardCharsets.UTF_8));
 		return crc.getValue();
 	}
 
@@ -123,7 +130,7 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 			if (ids.isEmpty()) {
 				reindexed = true;
 			} else {
-				Iterables.partition(ids, 1000).forEach(partition -> self.reindexApuBatch(partition));
+				Batches.of(ids, 1000).forEach(indexSynchronizer::reindexBatch);
 				after = ids.getLast();
 			}
 		} while (!reindexed);
@@ -136,7 +143,7 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 			if (ids.isEmpty()) {
 				reindexed = true;
 			} else {
-				Iterables.partition(ids, 1000).forEach(partition -> {
+				Batches.of(ids, 1000).forEach(partition -> {
 					var rels = relationRepository.findAllById(partition);
 					if (!rels.isEmpty()) {
 						indexingService.indexRels(rels);
@@ -145,24 +152,6 @@ public class SearchIndexManager implements ApplicationListener<ApplicationReadyE
 				after = ids.getLast();
 			}
 		} while (!reindexed);
-	}
-
-	/**
-	 * Loads, label-fills and indexes one batch of APUs inside a read-only transaction so that
-	 * lazy associations (e.g. {@code digitalObjects}) can be initialized during
-	 * {@link ApuDocumentBuilder#build} — the startup reindex path has no open session otherwise
-	 * ({@code spring.jpa.open-in-view=false}). Must be invoked through the Spring proxy ({@link #self}).
-	 */
-	@Transactional(readOnly = true)
-	public void reindexApuBatch(List<Long> ids) {
-		var entities = apuEntityRepository.findAllByIdIn(ids);
-		if (!entities.isEmpty()) {
-			var apuRefLabels = apuService.resolveApuRefLabels(entities);
-			KryoSerializer.doWithKryo(kryo -> {
-				indexingService.indexApus(kryo, entities, apuRefLabels);
-				return null;
-			});
-		}
 	}
 
 }

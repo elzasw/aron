@@ -13,11 +13,14 @@ public class RelevanceFieldWeightsDto {
 
 	private Float terms;
 
-	/** Per-token word-prefix tier (partial matching, doc/search-relevance.md R-14). */
+	/** Per-token word-prefix tier (partial matching, doc-design/search-relevance.md R-14). */
 	private Float wordPrefix;
 
-	/** Per-token substring tier - a mid-word match (doc/search-relevance.md R-15). */
+	/** Per-token substring tier - a mid-word match (doc-design/search-relevance.md R-15). */
 	private Float contains;
+
+	/** All-stemmed-words tier - inflection-aware matching (doc-design/search-relevance.md R-17). */
+	private Float stemmed;
 
 	public Float getExact() {
 		return exact;
@@ -73,6 +76,14 @@ public class RelevanceFieldWeightsDto {
 
 	public void setContains(Float contains) {
 		this.contains = contains;
+	}
+
+	public Float getStemmed() {
+		return stemmed;
+	}
+
+	public void setStemmed(Float stemmed) {
+		this.stemmed = stemmed;
 	}
 
 }

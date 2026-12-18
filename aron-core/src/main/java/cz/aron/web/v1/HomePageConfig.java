@@ -1,10 +1,14 @@
 package cz.aron.web.v1;
 
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -228,6 +232,7 @@ final class HomePageConfig {
 				parsed.add(filter(filter, apuType, facets, where));
 			}
 			filters = List.copyOf(parsed);
+			requireConditionsAreMet(filters, apuType, facets, where);
 		}
 
 		String image = null;
@@ -272,6 +277,41 @@ final class HomePageConfig {
 	}
 
 	/**
+	 * A tile may only filter on a facet the search would actually offer it: a
+	 * facet that waits for another facet's value needs the tile to select that
+	 * value too. Otherwise the tile arrives at a search that drops the filter
+	 * again, which is the failure the whole of this validation exists to prevent -
+	 * a tile that boots fine and then quietly does not do what it says.
+	 *
+	 * <p>Checked once the tile's filters are all known, because the value a
+	 * condition wants may well be set by a sibling filter of the same tile.
+	 */
+	private static void requireConditionsAreMet(List<SearchFilter> filters, ApuType apuType, FacetScope facets,
+			String where) {
+		for (SearchFilter filter : filters) {
+			var scoped = facets.facet(apuType, filter.getFacet());
+			if (scoped == null) {
+				continue;
+			}
+			for (var condition : scoped.condition().valueConditions()) {
+				if (!selects(filters, condition.facet(), condition.value())) {
+					throw new IllegalStateException(where + ", filter '" + filter.getFacet()
+							+ "': the facet is only offered while '" + condition.facet() + "' has '"
+							+ condition.value() + "' selected, which this tile does not do");
+				}
+			}
+		}
+	}
+
+	/** Whether the tile's own filters select that value of that facet. */
+	private static boolean selects(List<SearchFilter> filters, String facet, String value) {
+		return filters.stream()
+				.filter(ValuesFilter.class::isInstance)
+				.map(ValuesFilter.class::cast)
+				.anyMatch(values -> facet.equals(values.getFacet()) && values.getValues().contains(value));
+	}
+
+	/**
 	 * One filter of a tile. The facet decides the filter's kind - the deployment
 	 * already declared the type in searchConfig.yaml, so repeating it here would
 	 * only be a second chance to disagree with it.
@@ -283,11 +323,12 @@ final class HomePageConfig {
 			throw new IllegalStateException(where + ": a filter has no 'facet'");
 		}
 		String code = configured.replace('_', '~');
-		FacetConfigDto facet = facets.facet(apuType, code);
-		if (facet == null) {
+		var scoped = facets.facet(apuType, code);
+		if (scoped == null) {
 			throw new IllegalStateException(where + ": '" + configured + "' is not a facet of " + apuType.getValue()
 					+ " in searchConfig.yaml");
 		}
+		FacetConfigDto facet = scoped.facet();
 		String what = where + ", filter '" + configured + "'";
 		return switch (facet.getType()) {
 			case ENUM, MULTI_REF -> new ValuesFilter(values(entry.get("values"), what), FilterKind.VALUES, code);
@@ -299,8 +340,8 @@ final class HomePageConfig {
 				yield new TextFilter(q, FilterKind.TEXT, code);
 			}
 			case UNITDATE -> {
-				String from = ConfigNodes.text(entry.get("from"));
-				String to = ConfigNodes.text(entry.get("to"));
+				String from = bound(entry.get("from"), false, what, "from");
+				String to = bound(entry.get("to"), true, what, "to");
 				if (from == null && to == null) {
 					throw new IllegalStateException(what + " is a dating facet and needs a 'from' or a 'to'");
 				}
@@ -311,6 +352,43 @@ final class HomePageConfig {
 			}
 			default -> throw new IllegalStateException(what + " has a type no tile can filter on");
 		};
+	}
+
+	/**
+	 * One end of a dating filter, in the form the search endpoint reads. A bound
+	 * the search could not read stops the startup: the tile would lead into a 400.
+	 */
+	private static String bound(Object node, boolean upper, String what, String key) {
+		// YAML reads an unquoted date or timestamp as a date of its own
+		String value = node instanceof Date date ? written(date) : ConfigNodes.text(node);
+		try {
+			DatingBoundParser.parse(value, upper);
+		} catch (DateTimeParseException e) {
+			throw new IllegalStateException(
+					what + ": '" + key + "' must be a year, a date or a timestamp, not '" + value + "'", e);
+		}
+		return value;
+	}
+
+	/**
+	 * A date SnakeYAML read, as it was written. The fields are read back from the
+	 * calendar SnakeYAML built it in, a UTC one that is Julian before 1582;
+	 * {@code Date.toInstant()} would move a medieval date by up to ten days.
+	 */
+	private static String written(Date date) {
+		Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+		calendar.setTime(date);
+		String day = String.format(Locale.ROOT, "%04d-%02d-%02d", calendar.get(Calendar.YEAR),
+				calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH));
+		int hour = calendar.get(Calendar.HOUR_OF_DAY);
+		int minute = calendar.get(Calendar.MINUTE);
+		int second = calendar.get(Calendar.SECOND);
+		int millis = calendar.get(Calendar.MILLISECOND);
+		if (hour == 0 && minute == 0 && second == 0 && millis == 0) {
+			return day;
+		}
+		String time = String.format(Locale.ROOT, "T%02d:%02d:%02d", hour, minute, second);
+		return day + time + (millis == 0 ? "" : String.format(Locale.ROOT, ".%03d", millis));
 	}
 
 	private static List<String> values(Object node, String what) {

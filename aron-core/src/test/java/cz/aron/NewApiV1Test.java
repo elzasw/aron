@@ -3,7 +3,9 @@ package cz.aron;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static cz.aron.web.v1.SearchController.RELATED_FACET;
+import static cz.aron.web.v1.BuiltInFacets.RELATED_FACET;
+import static cz.aron.web.v1.BuiltInFacets.DATE_FACET;
+import static cz.aron.web.v1.BuiltInFacets.TYPE_FACET;
 
 import java.util.List;
 import java.util.Map;
@@ -13,12 +15,15 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClientResponseException;
 
 import cz.aron.search.ApuDocument;
+import cz.aron.search.DocumentFixtures;
 import cz.aron.search.SearchIndex;
-import cz.aron.search.ContentLocale;
 import cz.aron.test.api.v1.ApuApi;
 import cz.aron.test.api.v1.SearchApi;
 import cz.aron.test.api.v1.SystemApi;
@@ -36,6 +41,7 @@ import cz.aron.test.api.v1.model.UnitDateItem;
 import cz.aron.test.api.v1.model.DetailPart;
 import cz.aron.test.api.v1.model.PartViewType;
 import cz.aron.test.api.v1.model.QueryMode;
+import cz.aron.test.api.v1.model.RangeFilter;
 import cz.aron.test.api.v1.model.TreeDirection;
 import cz.aron.test.api.v1.model.TreeNode;
 import cz.aron.test.api.v1.model.DatingFacetResult;
@@ -45,7 +51,9 @@ import cz.aron.test.api.v1.model.FooterColumn;
 import cz.aron.test.api.v1.model.FooterLink;
 import cz.aron.test.api.v1.model.FooterLinkCode;
 import cz.aron.test.api.v1.model.FacetDef;
+import cz.aron.test.api.v1.model.FacetOptionTooltip;
 import cz.aron.test.api.v1.model.FacetOptionsRequest;
+import cz.aron.test.api.v1.model.FacetValueCondition;
 import cz.aron.test.api.v1.model.FacetResult;
 import cz.aron.test.api.v1.model.FacetType;
 import cz.aron.test.api.v1.model.RefFacetResult;
@@ -57,6 +65,7 @@ import cz.aron.test.api.v1.model.MenuItem;
 import cz.aron.test.api.v1.model.MenuItemCode;
 import cz.aron.test.api.v1.model.LinkTile;
 import cz.aron.test.api.v1.model.SearchTile;
+import cz.aron.test.api.v1.model.SortMode;
 import cz.aron.test.api.v1.model.SystemInfo;
 import cz.aron.test.api.v1.model.TileGroup;
 import cz.aron.test.api.v1.model.TileKind;
@@ -77,9 +86,6 @@ import cz.aron.test.api.v1.model.ValuesFilter;
  */
 class NewApiV1Test extends AbstractTest {
 
-	/** The fixtures mirror ApuDocumentBuilder; the test deployment runs the default search locale. */
-	private static final ContentLocale CONTENT_LOCALE = new ContentLocale("cs-CZ");
-
 	@Autowired
 	private SearchIndex searchIndex;
 
@@ -90,27 +96,35 @@ class NewApiV1Test extends AbstractTest {
 	 */
 	@BeforeEach
 	void seedSearchData() {
-		var record1 = doc(uuid(1), "V1 matrika Přerov", Map.of(
+		var record1 = doc(uuid(1), "V1S matrika Přerov", Map.of(
 				"LANG~CODE", List.of("v1-cze"),
 				"REL~ENTITY", List.of("ent-v1-a"),
 				"REL~ENTITY~LABEL", List.of("Karel Novák"),
 				"REL~ENTITY~ID~LABEL", List.of("ent-v1-a|Karel Novák"),
 				"UNIT~DATE~L", List.of("1800-01-01T00:00:00"),
-				"UNIT~DATE~H", List.of("1850-12-31T23:59:59")));
-		var record2 = doc(uuid(2), "V1 sbírka listin", Map.of(
+				"UNIT~DATE~H", List.of("1850-12-31T23:59:59"),
+				"ORDERED~CODE", List.of("aaa-most", "zzz-last-by-name")));
+		var record2 = doc(uuid(2), "V1S sbírka listin", Map.of(
 				"LANG~CODE", List.of("v1-cze"),
 				"REL~ENTITY", List.of("ent-v1-b"),
 				"REL~ENTITY~LABEL", List.of("Jan Dvořák"),
 				"REL~ENTITY~ID~LABEL", List.of("ent-v1-b|Jan Dvořák"),
 				"UNIT~DATE~L", List.of("1900-01-01T00:00:00"),
-				"UNIT~DATE~H", List.of("1910-12-31T23:59:59")));
-		var record3 = doc(uuid(3), "V1 kronika", Map.of("LANG~CODE", List.of("v1-ger")));
-		var fund = doc(uuid(4), "V1 fond města", Map.of(
+				"UNIT~DATE~H", List.of("1910-12-31T23:59:59"),
+				"ORDERED~CODE", List.of("aaa-most", "mmm-middle")));
+		var record3 = doc(uuid(3), "V1S kronika", Map.of("LANG~CODE", List.of("v1-ger")));
+		var fund = doc(uuid(4), "V1S fond města", Map.of(
 				"REL~ENTITY", List.of("ent-v1-f"),
 				"REL~ENTITY~LABEL", List.of("Okresní archiv"),
 				"REL~ENTITY~ID~LABEL", List.of("ent-v1-f|Okresní archiv")));
 		fund.setType("FUND");
-		searchIndex.indexApus(List.of(record1, record2, record3, fund));
+		// a record referencing two entities: the type-ahead must offer the matching
+		// one only. It carries neither the V1S name marker nor a v1-* LANG~CODE, so
+		// the assertions over the four-record fixture never see it
+		var record5 = doc(uuid(5), "Kronika obce", Map.of());
+		DocumentFixtures.addRefLabel(record5, "REL~ENTITY", "ent-v1-a", "Karel Novák");
+		DocumentFixtures.addRefLabel(record5, "REL~ENTITY", "ent-v1-d", "Jičín");
+		searchIndex.indexApus(List.of(record1, record2, record3, fund, record5));
 	}
 
 	@Test
@@ -224,7 +238,8 @@ class NewApiV1Test extends AbstractTest {
 
 		// section facets in configuration order; the when-less TEST~FACET applies everywhere
 		assertThat(facets).extracting(FacetDef::getCode)
-				.containsExactly("TEST~FACET", "TITLE~MAIN", "LANG~CODE", "UNIT~DATE", "REL~ENTITY");
+				.containsExactly("TEST~FACET", "TITLE~MAIN", "LANG~CODE", "UNIT~DATE", "REL~ENTITY",
+						"DEPENDENT~FACET", "ORDERED~CODE");
 		var byCode = facets.stream().collect(Collectors.toMap(FacetDef::getCode, Function.identity()));
 		// label = explicit title, or the types.yaml item name
 		assertThat(byCode.get("TEST~FACET").getLabel()).isEqualTo("Test facet");
@@ -235,8 +250,86 @@ class NewApiV1Test extends AbstractTest {
 	}
 
 	@Test
+	void aFacetSaysWhichSelectionItWaitsFor() {
+		// the compound condition's other half: whether it holds depends on the
+		// reader's filters, so the definition carries it and the client settles it
+		var facets = new SearchApi(v1ApiClient()).searchGetFacets(ApuType.ARCH_DESC, "en").stream()
+				.collect(Collectors.toMap(FacetDef::getCode, Function.identity()));
+
+		assertThat(facets.get("DEPENDENT~FACET").getOfferedWhen())
+				.extracting(FacetValueCondition::getFacet, FacetValueCondition::getValue)
+				// the condition names the facet the way the file does (LANG_CODE); the
+				// code a client filters on is the tilde form, so it is rewritten here
+				.containsExactly(tuple("LANG~CODE", "v1-cze"));
+		// a facet that only names a section waits for nothing
+		assertThat(facets.get("LANG~CODE").getOfferedWhen()).isEmpty();
+	}
+
+	@Test
+	void perOptionExplanationsAreServedAndTranslated() {
+		// they ride on the definitions, not on the buckets: the search response
+		// that carries buckets takes no language
+		var czech = new SearchApi(v1ApiClient()).searchGetFacets(ApuType.ARCH_DESC, "cs").stream()
+				.filter(f -> "LANG~CODE".equals(f.getCode())).findFirst().orElseThrow();
+		assertThat(czech.getOptionTooltips())
+				.extracting(FacetOptionTooltip::getValue, FacetOptionTooltip::getTooltip)
+				.containsExactly(tuple("v1-cze", "čeština včetně starších forem"));
+
+		// the sibling localization file translates them, keyed by the option value
+		var english = new SearchApi(v1ApiClient()).searchGetFacets(ApuType.ARCH_DESC, "en").stream()
+				.filter(f -> "LANG~CODE".equals(f.getCode())).findFirst().orElseThrow();
+		assertThat(english.getOptionTooltips())
+				.extracting(FacetOptionTooltip::getTooltip)
+				.containsExactly("Czech, older forms included");
+	}
+
+	@Test
+	void aSectionsFacetsStayInThatSection() {
+		// the fixture's DEPENDENT~FACET carries the compound condition of the
+		// shipped register facets (a section plus a dependency on another facet's
+		// value). Reading only the simple form advertised such facets for every
+		// section, and INSTITUTION - which configures none of its own - got them
+		// as its whole list
+		var institution = new SearchApi(v1ApiClient()).searchGetFacets(ApuType.INSTITUTION, "en");
+		assertThat(institution).extracting(FacetDef::getCode).containsExactly("TEST~FACET");
+
+		assertThat(new SearchApi(v1ApiClient()).searchGetFacets(ApuType.ARCH_DESC, "en"))
+				.extracting(FacetDef::getCode).contains("DEPENDENT~FACET");
+
+		// and it is unknown to filter validation elsewhere, which is what keeps a
+		// home-page tile from linking into a search the server then rejects
+		var foreign = new ApuSearchRequest();
+		foreign.setApuType(ApuType.FUND);
+		foreign.setFilters(List.of(valuesFilter("DEPENDENT~FACET", "whatever")));
+		assertThatThrownBy(() -> new SearchApi(v1ApiClient()).searchSearch(foreign))
+				.isInstanceOfSatisfying(RestClientResponseException.class,
+						e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+	}
+
+	@Test
+	void theConfiguredBucketOrderLeads() {
+		// order: names the values an archive wants offered first; frequency alone
+		// would bury them (aaa-most is the commonest of the three)
+		var request = new ApuSearchRequest();
+		request.setApuType(ApuType.ARCH_DESC);
+		request.setFilters(List.of(valuesFilter("LANG~CODE", "v1-cze")));
+		var facet = new SearchApi(v1ApiClient()).searchSearch(request).getFacets().stream()
+				.filter(f -> "ORDERED~CODE".equals(f.getCode())).findFirst().orElseThrow();
+
+		assertThat(facet).isInstanceOfSatisfying(EnumFacetResult.class,
+				enumResult -> assertThat(enumResult.getBuckets())
+						.extracting(FacetBucket::getValue, FacetBucket::getCount)
+						.containsExactly(
+								// the two named values, in the order the file gives them
+								tuple("zzz-last-by-name", 1L),
+								tuple("mmm-middle", 1L),
+								// then whatever the file does not mention, by count
+								tuple("aaa-most", 2L)));
+	}
+
+	@Test
 	void searchFindsTheSeedApu() {
-		// general search (no apuType): hits the input-dir seed, returns no facets
+		// general search (no apuType): hits the input-dir seed
 		var request = new ApuSearchRequest();
 		request.setQuery("Testovací");
 		var response = new SearchApi(v1ApiClient()).searchSearch(request);
@@ -245,11 +338,119 @@ class NewApiV1Test extends AbstractTest {
 		assertThat(response.getItems()).hasSize(1);
 		assertThat(response.getItems().get(0).getUuid()).isEqualTo("5e8c2b41-93a7-4d1e-8ccc-9ddd0eee1aaa");
 		assertThat(response.getItems().get(0).getApuType()).isEqualTo(ApuType.INSTITUTION);
-		assertThat(response.getFacets()).isEmpty();
+		// the general search has no section configuration to apply, so its facets
+		// are the built-in ones
+		assertThat(response.getFacets()).extracting(FacetResult::getCode)
+				.containsExactly(TYPE_FACET, DATE_FACET, RELATED_FACET);
 
 		// section restriction applies
 		request.setApuType(ApuType.FUND);
 		assertThat(new SearchApi(v1ApiClient()).searchSearch(request).getTotal()).isZero();
+	}
+
+	@Test
+	void builtInFacetsAreOfferedWhereNoSectionIsChosen() {
+		var facets = new SearchApi(v1ApiClient()).searchGetFacets(null, "en");
+
+		assertThat(facets).extracting(FacetDef::getCode, FacetDef::getType).containsExactly(
+				tuple(TYPE_FACET, FacetType.ENUM),
+				tuple(DATE_FACET, FacetType.UNITDATE),
+				tuple(RELATED_FACET, FacetType.REF));
+		// their text is the product's own, not a deployment's - and it is served,
+		// so an API consumer needs no vocabulary of its own
+		assertThat(facets).extracting(FacetDef::getLabel)
+				.containsExactly("Record type", "Dating", "Related to");
+		assertThat(new SearchApi(v1ApiClient()).searchGetFacets(null, "cs"))
+				.extracting(FacetDef::getLabel)
+				.containsExactly("Typ záznamu", "Datace", "Souvisí s");
+
+		// a section keeps its configured facets, and the built-in ones stay out of
+		// it: a section already is one record type, and its own dating facets say
+		// which item type they date
+		assertThat(new SearchApi(v1ApiClient()).searchGetFacets(ApuType.ARCH_DESC, "en"))
+				.extracting(FacetDef::getCode)
+				.doesNotContain(TYPE_FACET, DATE_FACET);
+	}
+
+	@Test
+	void builtInDatingSpansEveryRecordTypeAndDisclosesTheUndated() {
+		// a mixed set on purpose: two dated ARCH_DESC records, one undated, one
+		// undated FUND - what the general search normally looks like
+		var request = new ApuSearchRequest();
+		request.setQuery("V1S");
+		var response = new SearchApi(v1ApiClient()).searchSearch(request);
+		assertThat(response.getTotal()).isEqualTo(4);
+
+		var dating = (DatingFacetResult) response.getFacets().stream()
+				.filter(f -> DATE_FACET.equals(f.getCode())).findFirst().orElseThrow();
+		// bounds are the hull of every dating item type, so one facet dates every
+		// record type
+		assertThat(dating.getBounds().getMinYear()).isEqualTo(1800);
+		assertThat(dating.getBounds().getMaxYear()).isEqualTo(1910);
+		// and the reader is told what a dating filter would cost them
+		assertThat(dating.getUndatedCount()).isEqualTo(2);
+
+		// the filter means what it says: only the record dated 1800-1850 overlaps
+		request.setFilters(List.of(rangeFilter(DATE_FACET, "1805", "1852", false)));
+		var strict = new SearchApi(v1ApiClient()).searchSearch(request);
+		assertThat(strict.getTotal()).isEqualTo(1);
+		assertThat(strict.getItems()).extracting(ApuSearchItem::getUuid).containsExactly(uuid(1));
+		// bounds ignore the facet's own range filter, so the slider can be widened
+		assertThat(((DatingFacetResult) strict.getFacets().stream()
+				.filter(f -> DATE_FACET.equals(f.getCode())).findFirst().orElseThrow())
+						.getBounds().getMaxYear()).isEqualTo(1910);
+
+		// ... and the reader can put the undated records back
+		request.setFilters(List.of(rangeFilter(DATE_FACET, "1805", "1852", true)));
+		assertThat(new SearchApi(v1ApiClient()).searchSearch(request).getItems())
+				.extracting(ApuSearchItem::getUuid)
+				.containsExactlyInAnyOrder(uuid(1), uuid(3), uuid(4));
+	}
+
+	@Test
+	void builtInTypeFacetNarrowsWithoutLeavingTheGeneralSearch() {
+		var request = new ApuSearchRequest();
+		request.setQuery("V1S");
+		var response = new SearchApi(v1ApiClient()).searchSearch(request);
+
+		assertThat(response.getFacets()).filteredOn(f -> TYPE_FACET.equals(f.getCode()))
+				.singleElement(org.assertj.core.api.InstanceOfAssertFactories.type(EnumFacetResult.class))
+				.satisfies(types -> assertThat(types.getBuckets())
+						.extracting(FacetBucket::getValue, FacetBucket::getCount)
+						.containsExactlyInAnyOrder(tuple("ARCH_DESC", 3L), tuple("FUND", 1L)));
+
+		// narrowing to one type keeps the reader in the general search
+		request.setFilters(List.of(valuesFilter(TYPE_FACET, "FUND")));
+		var narrowed = new SearchApi(v1ApiClient()).searchSearch(request);
+		assertThat(narrowed.getItems()).extracting(ApuSearchItem::getUuid).containsExactly(uuid(4));
+		// the facet's own buckets ignore it (multi-select), so the reader can widen
+		assertThat(narrowed.getFacets()).filteredOn(f -> TYPE_FACET.equals(f.getCode()))
+				.singleElement(org.assertj.core.api.InstanceOfAssertFactories.type(EnumFacetResult.class))
+				.satisfies(types -> assertThat(types.getBuckets())
+						.extracting(FacetBucket::getValue)
+						.containsExactlyInAnyOrder("ARCH_DESC", "FUND"));
+		// as do the type-count chips, which lead into a section rather than filter
+		assertThat(narrowed.getTypeCounts()).extracting(TypeCount::getApuType)
+				.contains(ApuType.ARCH_DESC, ApuType.FUND);
+	}
+
+	@Test
+	void builtInFacetsAreRejectedInASectionSearch() {
+		// a section's facets are its own; offering these there would put a second
+		// dating slider next to the ones the deployment configured
+		var dated = new ApuSearchRequest();
+		dated.setApuType(ApuType.ARCH_DESC);
+		dated.setFilters(List.of(rangeFilter(DATE_FACET, "1805", "1852", false)));
+		assertThatThrownBy(() -> new SearchApi(v1ApiClient()).searchSearch(dated))
+				.isInstanceOfSatisfying(RestClientResponseException.class,
+						e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+
+		var typed = new ApuSearchRequest();
+		typed.setApuType(ApuType.ARCH_DESC);
+		typed.setFilters(List.of(valuesFilter(TYPE_FACET, "FUND")));
+		assertThatThrownBy(() -> new SearchApi(v1ApiClient()).searchSearch(typed))
+				.isInstanceOfSatisfying(RestClientResponseException.class,
+						e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
 	}
 
 	@Test
@@ -265,6 +466,30 @@ class NewApiV1Test extends AbstractTest {
 		// a fully matching query stays strict
 		request.setQuery("Testovací");
 		assertThat(new SearchApi(v1ApiClient()).searchSearch(request).getQueryMode()).isEqualTo(QueryMode.STRICT);
+	}
+
+	@Test
+	void theResponseSaysWhichOrderAutoChose() {
+		var search = new SearchApi(v1ApiClient());
+
+		// no query: the general search and an unconfigured section list the
+		// oldest first, a section with its own default (test searchConfig) keeps it
+		var browse = new ApuSearchRequest();
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.DATE_ASC);
+		browse.setApuType(ApuType.FUND);
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.DATE_ASC);
+		browse.setApuType(ApuType.ENTITY);
+		assertThat(search.searchSearch(browse).getSort()).isEqualTo(SortMode.NAME);
+
+		// a query ranks by relevance whatever the section's default
+		var query = new ApuSearchRequest();
+		query.setApuType(ApuType.ENTITY);
+		query.setQuery("Testovací");
+		assertThat(search.searchSearch(query).getSort()).isEqualTo(SortMode.RELEVANCE);
+
+		// a requested order is echoed as it was asked for
+		query.setSort(SortMode.DATE_DESC);
+		assertThat(search.searchSearch(query).getSort()).isEqualTo(SortMode.DATE_DESC);
 	}
 
 	@Test
@@ -296,6 +521,39 @@ class NewApiV1Test extends AbstractTest {
 	}
 
 	@Test
+	void hitsOnlyRequestLeavesTheFacetsOut() throws Exception {
+		// a client paging within an unchanged search keeps the facets it has and
+		// asks for the hits alone. Raw JSON, because the point is absence: the
+		// typed client reads a missing list and an empty one the same way
+		var response = post("/api/v1/apu/search",
+				"{\"apuType\":\"ARCH_DESC\",\"from\":1,\"size\":1,\"facets\":false}");
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.body())
+				.contains("\"total\"").contains("\"items\"")
+				.doesNotContain("\"facets\"").doesNotContain("\"typeCounts\"");
+	}
+
+	@Test
+	void everyPageOfOneSearchCarriesTheSameFacets() {
+		// what a client that turns pages with the hits alone builds on: the facets
+		// and the type counts describe the whole matching set, not the page
+		var request = new ApuSearchRequest();
+		request.setApuType(ApuType.ARCH_DESC);
+		request.setFilters(List.of(valuesFilter("LANG~CODE", "v1-cze")));
+		request.setSize(1);
+		var first = new SearchApi(v1ApiClient()).searchSearch(request);
+		request.setFrom(1);
+		var second = new SearchApi(v1ApiClient()).searchSearch(request);
+
+		assertThat(first.getTotal()).isEqualTo(2);
+		assertThat(second.getItems()).hasSize(1);
+		assertThat(second.getItems()).isNotEqualTo(first.getItems());
+		assertThat(first.getFacets()).isNotEmpty();
+		assertThat(second.getFacets()).isEqualTo(first.getFacets());
+		assertThat(second.getTypeCounts()).isEqualTo(first.getTypeCounts());
+	}
+
+	@Test
 	void searchReturnsRefBucketsAndDatingBounds() {
 		// the LANG~CODE filter scopes every OTHER facet's result to the fixture
 		var request = new ApuSearchRequest();
@@ -320,6 +578,8 @@ class NewApiV1Test extends AbstractTest {
 			assertThat(dating.getBounds()).isNotNull();
 			assertThat(dating.getBounds().getMinYear()).isEqualTo(1800);
 			assertThat(dating.getBounds().getMaxYear()).isEqualTo(1910);
+			// both v1-cze records are dated, so there is nothing to offer including
+			assertThat(dating.getUndatedCount()).isZero();
 		});
 
 		// the ENUM facet's own buckets ignore its filter (multi-select)
@@ -356,15 +616,21 @@ class NewApiV1Test extends AbstractTest {
 		var request = optionsRequest(ApuType.ARCH_DESC);
 		request.setQ("novak"); // folded form of "Novák"
 		var options = new SearchApi(v1ApiClient()).searchGetFacetOptions("REL~ENTITY", request).getOptions();
+		// the record referencing Novák AND Jičín offers Novák only (per relation,
+		// not per record) and counts towards him
 		assertThat(options)
-				.extracting(FacetBucket::getValue, FacetBucket::getLabel)
-				.containsExactly(tuple("ent-v1-a", "Karel Novák"));
+				.extracting(FacetBucket::getValue, FacetBucket::getLabel, FacetBucket::getCount)
+				.containsExactly(tuple("ent-v1-a", "Karel Novák", 2L));
 
 		// prefix on the last word
 		request.setQ("dvo");
 		assertThat(new SearchApi(v1ApiClient()).searchGetFacetOptions("REL~ENTITY", request).getOptions())
 				.extracting(FacetBucket::getValue)
 				.containsExactly("ent-v1-b");
+		request.setQ("jic");
+		assertThat(new SearchApi(v1ApiClient()).searchGetFacetOptions("REL~ENTITY", request).getOptions())
+				.extracting(FacetBucket::getValue, FacetBucket::getLabel)
+				.containsExactly(tuple("ent-v1-d", "Jičín"));
 
 		// ENUM options match against the value itself
 		var enumRequest = optionsRequest(ApuType.ARCH_DESC);
@@ -600,7 +866,7 @@ class NewApiV1Test extends AbstractTest {
 		assertThat(((LinkItem) body.getItems().get(4)).getCaption()).isEqualTo("Zdroj digitalizace");
 		assertThat(((LinkItem) body.getItems().get(4)).getHref()).isEqualTo("https://example.org/kronika");
 
-		// metadata-only sections of this fixture are empty (binaries arrive with the tiles slice)
+		// this fixture carries no attachments or digital objects (DaoServingTest covers those)
 		assertThat(detail.getAttachments()).isEmpty();
 		assertThat(detail.getDigitalObjects()).isEmpty();
 	}
@@ -669,6 +935,26 @@ class NewApiV1Test extends AbstractTest {
 		assertThatThrownBy(() -> new ApuApi(v1ApiClient()).apuGetDetail("neni-uuid", null, null, null))
 				.isInstanceOfSatisfying(RestClientResponseException.class,
 						e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+	}
+
+	/**
+	 * A public portal leaves the reason out of the error body, so the log is the
+	 * only place its administrator can read it (spring.mvc.log-resolved-exception).
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void refusedRequestLogsItsReason(CapturedOutput output) {
+		assertThatThrownBy(() -> new ApuApi(v1ApiClient())
+				.apuGetDetail("00000000-0000-4000-8000-000000000000", null, null, null))
+				.isInstanceOf(RestClientResponseException.class);
+		var unknownFacet = new ApuSearchRequest();
+		unknownFacet.setApuType(ApuType.ARCH_DESC);
+		unknownFacet.setFilters(List.of(valuesFilter("NO~SUCH~FACET", "x")));
+		assertThatThrownBy(() -> new SearchApi(v1ApiClient()).searchSearch(unknownFacet))
+				.isInstanceOf(RestClientResponseException.class);
+
+		assertThat(output.getAll()).contains("404 NOT_FOUND \"No such APU.\"")
+				.contains("400 BAD_REQUEST \"Unknown facet 'NO~SUCH~FACET' for the requested apuType.\"");
 	}
 
 	@Test
@@ -789,6 +1075,16 @@ class NewApiV1Test extends AbstractTest {
 		return filter;
 	}
 
+	/** RANGE filter on a dating facet; {@code includeUndated} adds the undated records. */
+	private static RangeFilter rangeFilter(String facet, String from, String to, boolean includeUndated) {
+		var filter = new RangeFilter();
+		filter.setFacet(facet);
+		filter.setFrom(from);
+		filter.setTo(to);
+		filter.setIncludeUndated(includeUndated);
+		return filter;
+	}
+
 	private static ValuesFilter valuesFilter(String facet, String value) {
 		var filter = new ValuesFilter();
 		filter.setFacet(facet);
@@ -797,14 +1093,7 @@ class NewApiV1Test extends AbstractTest {
 	}
 
 	private static ApuDocument doc(String uuid, String name, Map<String, List<Object>> values) {
-		var document = new ApuDocument();
-		document.setUuid(uuid);
-		document.setName(name);
-		document.setNameSort(CONTENT_LOCALE.sortKey(name));
-		document.setType("ARCH_DESC");
-		document.setApuSourceId(999_200L);
-		document.getValues().putAll(values);
-		return document;
+		return DocumentFixtures.apu(uuid, name, "ARCH_DESC", 999_200L, values);
 	}
 
 }

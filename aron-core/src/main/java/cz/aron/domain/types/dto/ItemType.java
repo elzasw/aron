@@ -15,7 +15,7 @@ public class ItemType {
     /**
      * Marks the item as a variant name form of the APU (e.g. the other names of
      * an access point - Praha/Prague): its values additionally feed the
-     * variant-name relevance tiers (doc/search-relevance.md §4.2). Default false.
+     * variant-name relevance tiers (doc-design/search-relevance.md §4.2). Default false.
      */
     private Boolean nameVariant;
     private Boolean indexFolding;
@@ -23,7 +23,7 @@ public class ItemType {
     /**
      * Legacy key accepted from deployed types.yaml files and IGNORED - relevance
      * weights are query-side configuration in searchConfig.yaml (see
-     * doc/search-relevance.md, R-1).
+     * doc-design/search-relevance.md, R-1).
      */
     private Object indexBoost;
     private List<LocalizedItem> lang = new ArrayList<>();
@@ -63,6 +63,14 @@ public class ItemType {
 	}
 	public void setCaseInsensitive(Boolean caseInsensitive) {
 		this.caseInsensitive = caseInsensitive;
+	}
+	/** Folded (tokenized, case- and diacritics-insensitive) analysis: on unless explicitly disabled. */
+	public boolean isIndexFoldingEnabled() {
+		return !Boolean.FALSE.equals(indexFolding);
+	}
+	/** Case-insensitive matching of an unfolded value: off unless explicitly enabled. */
+	public boolean isCaseInsensitiveEnabled() {
+		return Boolean.TRUE.equals(caseInsensitive);
 	}
 	public Object getIndexBoost() {
 		return indexBoost;

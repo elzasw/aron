@@ -1,4 +1,4 @@
-import { FluentProvider, webLightTheme } from "@fluentui/react-components";
+import { FluentProvider } from "@fluentui/react-components";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -8,7 +8,9 @@ import { reportApiError } from "./errors/apiErrors";
 import ErrorBoundary from "./errors/ErrorBoundary";
 import "./i18n";
 import "./index.css";
+import { OrdersProvider } from "./orders/OrdersProvider";
 import { serverContextPath } from "./serverContext";
+import { aronTheme } from "./theme";
 
 // every failed request surfaces visibly (ApiErrorBar) - never swallowed silently
 const queryClient = new QueryClient({
@@ -20,11 +22,13 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     {/* the provider renders a div of its own; it has to carry the viewport
         height too, or the frame below it has nothing to measure against */}
-    <FluentProvider theme={webLightTheme} style={{ height: "100%" }}>
+    <FluentProvider theme={aronTheme} style={{ height: "100%" }}>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter basename={serverContextPath}>
-            <App />
+            <OrdersProvider>
+              <App />
+            </OrdersProvider>
           </BrowserRouter>
         </QueryClientProvider>
       </ErrorBoundary>

@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 
 import org.springframework.core.io.InputStreamResource;
@@ -21,10 +20,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.google.common.net.UrlEscapers;
-
+import cz.aron.commons.HttpUtils;
 import cz.aron.domain.DigitalObjectFile;
 import cz.aron.repository.DaoFileRepository;
+import cz.aron.service.ReferencedFileResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -39,9 +38,12 @@ public class ReferencedFileRS {
     
     private final DaoFileRepository daoFileRepository;
 
-    public ReferencedFileRS(DaoFileRepository daoFileRepository) {
+    private final ReferencedFileResolver referencedFileResolver;
+
+    public ReferencedFileRS(DaoFileRepository daoFileRepository, ReferencedFileResolver referencedFileResolver) {
 		super();
 		this.daoFileRepository = daoFileRepository;
+		this.referencedFileResolver = referencedFileResolver;
 	}
 
 	/**
@@ -64,19 +66,22 @@ public class ReferencedFileRS {
         if (digitalObjectFile == null || digitalObjectFile.getReferencedFile() ==null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such object.");
         }
-        Path path = Paths.get(digitalObjectFile.getReferencedFile());
-        
-        
+        // the reference is source-system data: only files under the allowed directories
+        // (files.referenced-dirs) are served, and URL references have no local content at all
+        Path path = referencedFileResolver.resolveLocal(digitalObjectFile.getReferencedFile());
+        if (path == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such object.");
+        }
+
+
         try {
         InputStream stream = newInputStream(path, StandardOpenOption.READ);
         long size = size(path);
 
-        String fileName = "filename=\"" + path.getFileName().toString() + "\"";
-        String fileNameAsterisk = "filename*=UTF-8''" + UrlEscapers.urlFragmentEscaper().escape(path.getFileName().toString());
-
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "public, max-age=604800")
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; " + fileName + "; " + fileNameAsterisk)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        HttpUtils.contentDisposition("attachment", path.getFileName().toString()))
                 .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(size))
                 .contentType(MediaType.parseMediaType(digitalObjectFile.getContentType()))
                 .body(new InputStreamResource(stream));

@@ -227,4 +227,82 @@
         </createTable>
     </changeSet>
 
+    <!-- Index synchronization (doc-design/search-port.md section 12): the import writes the
+         search index after its commit, from the database. index_dirty is the set of
+         documents whose index state must be re-derived: a row means "make the index
+         reflect the database for this record" - index it if its row exists, delete its
+         document if not. Rows may repeat (no unique key), so every producer is a plain
+         INSERT ... SELECT; the consumer reads DISTINCT and deletes what it processed. -->
+    <changeSet id="3" author="petr.pytelka@lightcomp.cz">
+        <createTable tableName="index_dirty">
+            <column name="apu_uuid" type="${uuid}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requested_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_index_dirty_apu_uuid" tableName="index_dirty" unique="false">
+            <column name="apu_uuid" />
+        </createIndex>
+        <!-- dead since the first release: written false once, read by nothing; the dirty set above
+             is the reindex mechanism -->
+        <dropColumn tableName="apu" columnName="reindex"/>
+    </changeSet>
+
+    <!-- Requests for referenced entities (ApuRequestQueue): a row is a request to
+         Transfagent for an entity the portal does not hold. The import that delivers
+         the entity deletes it; one Transfagent does not answer is sent again at
+         next_request_at, and NULL there means the portal gave up after the configured
+         number of requests. -->
+    <changeSet id="4" author="petr.pytelka@lightcomp.cz">
+        <addColumn tableName="queued_apu">
+            <column name="request_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_requested_at" type="datetime"/>
+            <column name="next_request_at" type="datetime"/>
+        </addColumn>
+        <!-- rows were never deleted: those of the entities that arrived are answered -->
+        <sql>DELETE FROM queued_apu WHERE apu_id IN (SELECT uuid FROM apu)</sql>
+        <!-- sent once and never answered: requested again at the first start -->
+        <sql>UPDATE queued_apu SET request_count = 1, last_requested_at = created, next_request_at = LOCALTIMESTAMP WHERE request_sent = true</sql>
+        <sql>UPDATE queued_apu SET next_request_at = COALESCE(created, LOCALTIMESTAMP) WHERE request_count = 0</sql>
+        <dropColumn tableName="queued_apu" columnName="request_sent"/>
+        <createIndex indexName="idx_queued_apu_next_request_at" tableName="queued_apu" unique="false">
+            <column name="next_request_at" />
+        </createIndex>
+    </changeSet>
+
+    <!-- Records the search index rejected (IndexSynchronizer, doc-design/search-port.md section 12):
+         a record whose document the engine refuses, or whose document cannot be built,
+         leaves index_dirty for this table, so it no longer holds up the records behind
+         it. It is retried at next_attempt_at, at once when it is marked dirty again,
+         and at every start; the row goes once the record's index state is right. -->
+    <changeSet id="5" author="petr.pytelka@lightcomp.cz">
+        <createTable tableName="index_rejected">
+            <column name="apu_uuid" type="${uuid}">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="PK_index_rejected"/>
+            </column>
+            <column name="reason" type="varchar(2000)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="first_rejected_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_rejected_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex indexName="idx_index_rejected_next_attempt_at" tableName="index_rejected" unique="false">
+            <column name="next_attempt_at" />
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

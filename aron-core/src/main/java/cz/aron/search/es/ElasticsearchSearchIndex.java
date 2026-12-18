@@ -16,8 +16,10 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.Resource;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.elasticsearch.BulkFailureException;
 import org.springframework.data.elasticsearch.client.elc.ElasticsearchAggregations;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOrder;
@@ -29,8 +31,6 @@ import org.springframework.data.elasticsearch.core.convert.ElasticsearchConverte
 import org.springframework.data.elasticsearch.core.document.Document;
 import org.springframework.data.elasticsearch.core.index.Settings;
 import org.springframework.data.elasticsearch.core.mapping.IndexCoordinates;
-import org.springframework.data.elasticsearch.core.query.Criteria;
-import org.springframework.data.elasticsearch.core.query.CriteriaQuery;
 import org.springframework.data.elasticsearch.core.query.DeleteQuery;
 import org.springframework.data.elasticsearch.core.query.IndexQuery;
 import org.springframework.data.elasticsearch.core.query.IndexQuery.OpType;
@@ -39,6 +39,8 @@ import org.springframework.stereotype.Component;
 import co.elastic.clients.elasticsearch._types.aggregations.Aggregation;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
+import co.elastic.clients.elasticsearch._types.query_dsl.RangeRelation;
+import cz.aron.commons.Batches;
 import cz.aron.domain.DataType;
 import cz.aron.domain.types.TypesHolder;
 import cz.aron.domain.types.dto.ItemType;
@@ -50,14 +52,17 @@ import cz.aron.search.ContentLocale;
 import cz.aron.search.ApuSearchQuery;
 import cz.aron.search.ApuSearchResult;
 import cz.aron.search.FieldFilter;
+import cz.aron.search.Stemmers;
 import cz.aron.search.StopWords;
+import cz.aron.search.RejectedDocument;
 import cz.aron.search.RelationDocument;
 import cz.aron.search.SearchIndex;
+import cz.aron.search.SearchIndexUnavailableException;
 import cz.aron.search.relevance.RelevancePlan;
 
 /**
  * Elasticsearch adapter of the search port - the production engine (see
- * doc/search-port.md and PLAN.md D-1). Owns the historical document layout
+ * doc-design/search-port.md and PLAN.md D-1). Owns the historical document layout
  * ({@link IndexedApu} fixed fields + dynamic values from types.yaml), the
  * settings/mappings creation, and the indexed-fields CRC stored in the "apu"
  * index {@code _meta}.
@@ -68,6 +73,9 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 
 	/** Placeholder of the content locale's stop-word list in es_settings.json. */
 	private static final String STOP_WORDS_TOKEN = "__STOP_WORDS__";
+
+	/** Placeholder of the content locale's stemmer language in es_settings.json. */
+	private static final String STEMMER_LANGUAGE_TOKEN = "__STEMMER_LANGUAGE__";
 
 	private static final String SCHEMA_CRC_META_KEY = "schemaCrc";
 
@@ -80,13 +88,16 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	 * startup bootstrap rebuilds and reindexes it - the analog of the Lucene
 	 * adapter's commit-user-data version.
 	 */
-	private static final String LAYOUT_VERSION = "4";
+	private static final String LAYOUT_VERSION = "6";
 
 	/** Name prefix of dating-bounds aggregations (avoids clashes with bucket aggregations). */
 	private static final String BOUNDS_AGG_PREFIX = "bounds~";
 
 	/** Name of the per-type counts aggregation (the tilde keeps it clash-free too). */
 	private static final String TYPE_COUNTS_AGG = "types~counts";
+
+	/** Path of the nested relation documents of an APU (IndexedApu.rels). */
+	private static final String RELS_PATH = "rels";
 
 	private static final DateTimeFormatter ISO_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
@@ -160,7 +171,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	}
 
 	@Override
-	public void indexApus(Collection<ApuDocument> documents) {
+	public List<RejectedDocument> indexApus(Collection<ApuDocument> documents) {
 		var indexQueries = new ArrayList<IndexQuery>(documents.size());
 		for (var document : documents) {
 			var iq = new IndexQuery();
@@ -170,9 +181,39 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 			iq.setSource("source");
 			indexQueries.add(iq);
 		}
-		if (!indexQueries.isEmpty()) {
-			operations.bulkIndex(indexQueries, IndexCoordinates.of("apu"));
+		if (indexQueries.isEmpty()) {
+			return List.of();
 		}
+		try {
+			operations.bulkIndex(indexQueries, IndexCoordinates.of("apu"));
+			return List.of();
+		} catch (BulkFailureException e) {
+			// a bulk request is not atomic: the items that did not fail are written
+			return rejectedDocuments(e);
+		} catch (DataAccessResourceFailureException e) {
+			throw new SearchIndexUnavailableException("Elasticsearch cannot be reached: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The failed items of a bulk write, when each failed for its own content: 400
+	 * is what Elasticsearch answers for a value the mapping cannot take or a term
+	 * too long to index. Any other status - 429 overloaded, 403 blocked by the
+	 * disk watermark, 503 no shard - is the cluster's state, and every document
+	 * would fail the same way.
+	 */
+	private static List<RejectedDocument> rejectedDocuments(BulkFailureException e) {
+		var rejected = new ArrayList<RejectedDocument>();
+		for (var failure : e.getFailedDocuments().entrySet()) {
+			Integer status = failure.getValue().status();
+			if (status == null || status != 400) {
+				throw new SearchIndexUnavailableException("Elasticsearch refused " + e.getFailedDocuments().size()
+						+ " documents, among them " + failure.getKey() + " with status " + status + ": "
+						+ failure.getValue().errorMessage(), e);
+			}
+			rejected.add(new RejectedDocument(failure.getKey(), failure.getValue().errorMessage()));
+		}
+		return rejected;
 	}
 
 	@Override
@@ -192,11 +233,15 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	}
 
 	@Override
-	public void deleteApusBySource(long apuSourceId) {
-		var criteria = new Criteria("apuSourceId").is(apuSourceId);
-		var query = new CriteriaQuery(criteria);
-		DeleteQuery deleteQuery = DeleteQuery.builder(query).build();
-		operations.delete(deleteQuery, IndexedApu.class);
+	public void deleteApus(Collection<String> uuids) {
+		// the ids query is a terms lookup on _id, capped by index.max_terms_count (65 536 by
+		// default) - chunking below keeps any caller safe, whatever batch size it chooses
+		for (var chunk : Batches.of(uuids, 10_000)) {
+			var deleteQuery = DeleteQuery
+					.builder(NativeQuery.builder().withQuery(Query.of(q -> q.ids(i -> i.values(chunk)))).build())
+					.build();
+			operations.delete(deleteQuery, IndexedApu.class);
+		}
 	}
 
 	@Override
@@ -207,29 +252,39 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 		// aggregation applies the OTHER facets' filters (and the apuType) itself
 		// (multi-select semantics); the typeCounts aggregation is the one that
 		// deliberately drops the apuType
-		Query postFilter = withApuType(buildFacetFilters(query.filters(), null), query.apuType());
+		Query postFilter = withApuType(buildFacetFilters(query.filters(), List.of()), query.apuType());
 		if (postFilter != null) {
 			builder.withFilter(postFilter);
 		}
 		for (ApuSearchQuery.BucketRequest bucket : query.buckets()) {
 			builder.withAggregation(bucket.bucketField(), Aggregation.of(a -> a
-					.filter(aggregationFilter(query, bucket.filterField(), true))
-					.aggregations("values", Aggregation.of(sub -> sub
-							.terms(t -> t.field(bucket.bucketField()).size(bucket.size()))))));
+					.filter(aggregationFilter(query, List.of(bucket.filterField()), true))
+					.aggregations("values", bucket.labelQuery() != null
+							? labelFilteredBuckets(bucket)
+							: Aggregation.of(sub -> sub
+									.terms(t -> t.field(bucket.bucketField()).size(bucket.size()))))));
 		}
-		for (String field : query.boundsFields()) {
+		for (var request : query.bounds()) {
+			String field = request.boundsField();
 			// the value_counts detect "no dating present": the min/max values alone
-			// cannot (the client maps their null to 0.0)
+			// cannot (the client maps their null to 0.0). The filter's own doc_count
+			// minus minCount is then the undated count, needing no aggregation of
+			// its own
 			builder.withAggregation(BOUNDS_AGG_PREFIX + field, Aggregation.of(a -> a
-					.filter(aggregationFilter(query, field, true))
-					.aggregations("min", Aggregation.of(sub -> sub.min(m -> m.field(field + "~L"))))
-					.aggregations("max", Aggregation.of(sub -> sub.max(m -> m.field(field + "~H"))))
-					.aggregations("minCount", Aggregation.of(sub -> sub.valueCount(v -> v.field(field + "~L"))))
-					.aggregations("maxCount", Aggregation.of(sub -> sub.valueCount(v -> v.field(field + "~H"))))));
+					.filter(aggregationFilter(query, request.filterFields(), true))
+					.aggregations("min", Aggregation.of(sub -> sub.min(m -> m.field(boundField(field, false)))))
+					.aggregations("max", Aggregation.of(sub -> sub.max(m -> m.field(boundField(field, true)))))
+					.aggregations("minCount",
+							Aggregation.of(sub -> sub.valueCount(v -> v.field(boundField(field, false)))))
+					.aggregations("maxCount",
+							Aggregation.of(sub -> sub.valueCount(v -> v.field(boundField(field, true)))))));
 		}
 		if (query.typeCounts()) {
+			// excluding the type field itself: the built-in type facet follows the
+			// same multi-select rule as every other facet, so a selected type never
+			// hides the alternatives to it
 			builder.withAggregation(TYPE_COUNTS_AGG, Aggregation.of(a -> a
-					.filter(aggregationFilter(query, null, false))
+					.filter(aggregationFilter(query, List.of("type"), false))
 					.aggregations("values", Aggregation.of(sub -> sub.terms(t -> t.field("type").size(20))))));
 		}
 		// full deterministic sort chains (uuid mirror field "id" is the final
@@ -296,7 +351,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 					: ApuSearchResult.TotalRelation.GTE;
 		}
 		return new ApuSearchResult(total, relation, resultHits, extractBuckets(hits, query.buckets()),
-				extractBounds(hits, query.boundsFields()), extractTypeCounts(hits, query.typeCounts()));
+				extractBounds(hits, query.bounds()), extractTypeCounts(hits, query.typeCounts()));
 	}
 
 	/**
@@ -359,8 +414,8 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 			// the gate decides WHAT matches - filter context, no score pollution;
 			// scores come exclusively from the weighted tiers (R-9)
 			var gate = new BoolQuery.Builder();
-			for (RelevancePlan.Clause clause : plan.gate()) {
-				gate.should(clauseQuery(clause, false));
+			for (RelevancePlan.GateClause slot : plan.gate()) {
+				gate.should(gateSlotQuery(slot));
 			}
 			gate.minimumShouldMatch(String.valueOf(plan.minimumShouldMatch()));
 			bool.filter(Query.of(q -> q.bool(gate.build())));
@@ -426,18 +481,57 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	}
 
 	/**
+	 * Buckets under a label condition: the old UI's autocomplete shape,
+	 * {@code nested(rels) > filter(rels.type = filterField AND rels.label
+	 * match_phrase_prefix) > terms(rels.idLabel)}. The nested documents carry one
+	 * relation per record and target, so the condition selects relations and
+	 * is applied before the terms cap; the {@code reverse_nested} below each
+	 * bucket counts the records carrying it, which is what the flat terms
+	 * aggregation reports and the embedded adapter counts. The relation type is
+	 * the item type whose field the request filters on, and {@code rels.idLabel}
+	 * holds the same {@code uuid|label} strings as the flat {@code ~ID~LABEL}
+	 * field - the bucket values are unchanged.
+	 */
+	private static Aggregation labelFilteredBuckets(ApuSearchQuery.BucketRequest bucket) {
+		return Aggregation.of(n -> n
+				.nested(ne -> ne.path(RELS_PATH))
+				.aggregations("matching", Aggregation.of(f -> f
+						.filter(Query.of(q -> q.bool(b -> b
+								.filter(Query.of(t -> t.term(te -> te
+										.field(RELS_PATH + ".type").value(bucket.filterField()))))
+								.filter(Query.of(m -> m.matchPhrasePrefix(mp -> mp
+										.field(RELS_PATH + ".label").query(bucket.labelQuery())))))))
+						.aggregations("values", Aggregation.of(t -> t
+								.terms(te -> te.field(RELS_PATH + ".idLabel").size(bucket.size()))
+								.aggregations("records", Aggregation.of(r -> r.reverseNested(rn -> rn))))))));
+	}
+
+	/**
 	 * Filter of one aggregation: the OTHER facets' filters (multi-select) plus -
 	 * except for typeCounts - the apuType restriction.
 	 */
-	private Query aggregationFilter(ApuSearchQuery query, String excludedField, boolean includeApuType) {
-		Query filter = buildFacetFilters(query.filters(), excludedField);
+	private Query aggregationFilter(ApuSearchQuery query, List<String> excludedFields, boolean includeApuType) {
+		Query filter = buildFacetFilters(query.filters(), excludedFields);
 		if (includeApuType) {
 			filter = withApuType(filter, query.apuType());
 		}
 		return filter != null ? filter : Query.of(q -> q.matchAll(m -> m));
 	}
 
-	/** Mechanical translation of one planned clause (doc/search-relevance.md §4.7). */
+	/** One gate slot: its only alternative directly, several as an any-of query. */
+	private static Query gateSlotQuery(RelevancePlan.GateClause slot) {
+		if (slot.anyOf().size() == 1) {
+			return clauseQuery(slot.anyOf().get(0), false);
+		}
+		var any = new BoolQuery.Builder();
+		for (RelevancePlan.Clause clause : slot.anyOf()) {
+			any.should(clauseQuery(clause, false));
+		}
+		any.minimumShouldMatch("1");
+		return Query.of(q -> q.bool(any.build()));
+	}
+
+	/** Mechanical translation of one planned clause (doc-design/search-relevance.md §4.7). */
 	private static Query clauseQuery(RelevancePlan.Clause clause, boolean boosted) {
 		Float boost = boosted ? clause.weight() : null;
 		return switch (clause.kind()) {
@@ -454,31 +548,90 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	 * AND of the facet filters (Values, Range), skipping those on the excluded
 	 * field (multi-select); {@code null} when none apply.
 	 */
-	private static Query buildFacetFilters(List<FieldFilter> filters, String excludedField) {
+	private static Query buildFacetFilters(List<FieldFilter> filters, List<String> excludedFields) {
 		var bool = new BoolQuery.Builder();
 		boolean any = false;
 		for (FieldFilter filter : filters) {
-			if (filter instanceof FieldFilter.Values values && !values.field().equals(excludedField)) {
+			if (filter instanceof FieldFilter.Values values && !excludedFields.contains(values.field())) {
 				var or = new BoolQuery.Builder();
 				values.values().forEach(v -> or.should(Query.of(q -> q.term(t -> t.field(values.field()).value(v)))));
 				or.minimumShouldMatch("1");
 				bool.filter(Query.of(q -> q.bool(or.build())));
 				any = true;
-			} else if (filter instanceof FieldFilter.Range range && !range.field().equals(excludedField)) {
-				// interval intersection over the ~L/~H bound fields (engine-shared logic)
-				if (range.to() != null) {
-					bool.filter(Query.of(q -> q.range(r -> r.term(t -> t.field(range.field() + "~L")
-							.lte(ISO_DATE_TIME.format(range.to()))))));
-					any = true;
-				}
-				if (range.from() != null) {
-					bool.filter(Query.of(q -> q.range(r -> r.term(t -> t.field(range.field() + "~H")
-							.gte(ISO_DATE_TIME.format(range.from()))))));
+			} else if (filter instanceof FieldFilter.Range range
+					&& excludedFields.stream().noneMatch(range.fields()::contains)) {
+				Query intersection = intersectionQuery(range);
+				if (intersection != null) {
+					bool.filter(range.includeUndated() ? orUndated(range.fields(), intersection) : intersection);
 					any = true;
 				}
 			}
 		}
 		return any ? Query.of(q -> q.bool(bool.build())) : null;
+	}
+
+	/**
+	 * Lower/upper bound field of a dating field: the document-level hull for
+	 * {@link FieldFilter#ANY_DATING}, the item type's own {@code ~L}/{@code ~H}
+	 * otherwise. The Lucene adapter maps the same two names, so a Range filter
+	 * and a bounds request mean the same thing on both engines.
+	 */
+	private static String boundField(String field, boolean upper) {
+		if (FieldFilter.ANY_DATING.equals(field)) {
+			return upper ? "dateH" : "dateL";
+		}
+		return field + (upper ? "~H" : "~L");
+	}
+
+	/**
+	 * A dating of any of the fields overlapping the range (engine-shared logic);
+	 * {@code null} when both bounds are open and there is nothing to ask.
+	 *
+	 * <p>The item field itself is a {@code date_range} carrying every dating of
+	 * that item type, so an INTERSECTS range query matches per interval rather
+	 * than over their hull - the record dated 1850-1860 and again in 1600 is not
+	 * in 1700.
+	 */
+	private static Query intersectionQuery(FieldFilter.Range range) {
+		if (range.from() == null && range.to() == null) {
+			return null;
+		}
+		String from = range.from() != null ? ISO_DATE_TIME.format(range.from()) : null;
+		String to = range.to() != null ? ISO_DATE_TIME.format(range.to()) : null;
+		return anyOf(range.fields(), field -> Query.of(q -> q.range(r -> r.date(d -> d
+				.field(field)
+				.gte(from)
+				.lte(to)
+				.relation(RangeRelation.Intersects)))));
+	}
+
+	/**
+	 * The intersection, or a document carrying no such dating at all - what
+	 * {@code includeUndated} asks for.
+	 */
+	private static Query orUndated(List<String> fields, Query intersection) {
+		Query undated = Query.of(q -> q.bool(b -> b
+				.mustNot(anyOf(fields, field -> Query.of(e -> e.exists(x -> x.field(datedField(field))))))));
+		return Query.of(q -> q.bool(b -> b.should(intersection).should(undated).minimumShouldMatch("1")));
+	}
+
+	/**
+	 * The field whose presence means "this record carries a dating of that item
+	 * type" - the bound rather than the intervals, so that "undated" means the
+	 * same here as in the count the reader is shown beside the slider.
+	 */
+	private static String datedField(String field) {
+		return boundField(field, false);
+	}
+
+	/** OR over the fields, so one facet can span several dating item types. */
+	private static Query anyOf(List<String> fields, java.util.function.Function<String, Query> of) {
+		if (fields.size() == 1) {
+			return of.apply(fields.get(0));
+		}
+		var bool = new BoolQuery.Builder().minimumShouldMatch("1");
+		fields.forEach(field -> bool.should(of.apply(field)));
+		return Query.of(q -> q.bool(bool.build()));
 	}
 
 	private static List<ApuSearchResult.Bucket> extractTypeCounts(SearchHits<IndexedApu> hits, boolean requested) {
@@ -511,7 +664,21 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 				result.put(bucket.bucketField(), List.of());
 				continue;
 			}
-			var terms = aggregation.aggregation().getAggregate().filter().aggregations().get("values").sterms();
+			var values = aggregation.aggregation().getAggregate().filter().aggregations().get("values");
+			if (bucket.labelQuery() != null) {
+				// the nested shape of labelFilteredBuckets: the bucket's own doc_count
+				// is nested relations, the record count sits in its reverse_nested
+				var terms = values.nested().aggregations().get("matching").filter().aggregations().get("values")
+						.sterms();
+				result.put(bucket.bucketField(), terms.buckets().array().stream()
+						.map(b -> new ApuSearchResult.Bucket(b.key().stringValue(),
+								b.aggregations().get("records").reverseNested().docCount()))
+						.sorted(Comparator.comparingLong(ApuSearchResult.Bucket::count).reversed()
+								.thenComparing(ApuSearchResult.Bucket::value))
+						.toList());
+				continue;
+			}
+			var terms = values.sterms();
 			result.put(bucket.bucketField(), terms.buckets().array().stream()
 					.map(b -> new ApuSearchResult.Bucket(b.key().stringValue(), b.docCount()))
 					.toList());
@@ -520,23 +687,26 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 	}
 
 	private static Map<String, ApuSearchResult.Bounds> extractBounds(SearchHits<IndexedApu> hits,
-			Set<String> boundsFields) {
-		if (boundsFields.isEmpty()) {
+			List<ApuSearchQuery.BoundsRequest> requests) {
+		if (requests.isEmpty()) {
 			return Map.of();
 		}
 		var result = new HashMap<String, ApuSearchResult.Bounds>();
 		var aggregations = (ElasticsearchAggregations) hits.getAggregations();
-		for (String field : boundsFields) {
+		for (var request : requests) {
+			String field = request.boundsField();
 			var aggregation = aggregations.get(BOUNDS_AGG_PREFIX + field);
 			if (aggregation == null) {
 				continue;
 			}
-			var subAggs = aggregation.aggregation().getAggregate().filter().aggregations();
+			var filterAgg = aggregation.aggregation().getAggregate().filter();
+			var subAggs = filterAgg.aggregations();
+			double datedCount = subAggs.get("minCount").valueCount().value();
 			// no matching document carries the dating - no entry then
-			if (subAggs.get("minCount").valueCount().value() > 0
-					&& subAggs.get("maxCount").valueCount().value() > 0) {
+			if (datedCount > 0 && subAggs.get("maxCount").valueCount().value() > 0) {
 				result.put(field, new ApuSearchResult.Bounds((long) subAggs.get("min").min().value(),
-						(long) subAggs.get("max").max().value()));
+						(long) subAggs.get("max").max().value(),
+						filterAgg.docCount() - (long) datedCount));
 			}
 		}
 		return result;
@@ -544,14 +714,24 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 
 	private Settings loadSettings() {
 		try {
-			// the stop-word list follows the described material's language; the same
-			// list the query planner uses, so both sides drop the same words
-			String settings = settingsResource.getContentAsString(StandardCharsets.UTF_8)
-					.replace(STOP_WORDS_TOKEN, StopWords.elasticsearchList(contentLocale.getLocale()));
-			return Settings.parse(settings);
+			return Settings.parse(renderSettings(
+					settingsResource.getContentAsString(StandardCharsets.UTF_8), contentLocale.getLocale()));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+	}
+
+	/**
+	 * Substitutes the content-locale placeholders of es_settings.json: the
+	 * stop-word list and the stemmer language follow the described material's
+	 * language - the same lists the query planner uses, so both sides analyze
+	 * identically. Shared with {@code EsSettingsTest}, which validates the
+	 * rendered settings against the client's own schema.
+	 */
+	static String renderSettings(String template, java.util.Locale locale) {
+		return template
+				.replace(STOP_WORDS_TOKEN, StopWords.elasticsearchList(locale))
+				.replace(STEMMER_LANGUAGE_TOKEN, Stemmers.elasticsearchLanguage(locale));
 	}
 
 	/**
@@ -575,6 +755,7 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 		indexedApu.setNameVariants(apuDocument.getNameVariants());
 		indexedApu.setNameVariantsExact(apuDocument.getNameVariantsExact());
 		indexedApu.setNameVariantsExactFolded(apuDocument.getNameVariantsExactFolded());
+		indexedApu.setRefLabels(apuDocument.getRefLabels());
 		// substring-match companions: same sources, the trigram analyzer (R-15)
 		indexedApu.setAllTextGrams(apuDocument.getAllText());
 		indexedApu.setNameGrams(apuDocument.getName());
@@ -596,6 +777,16 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 		if (apuDocument.getDateH() != null) {
 			doc.put("dateH", List.of(apuDocument.getDateH()));
 		}
+		// inflection-aware companions (R-17): same sources, the stemming chain;
+		// only where the content locale has a stemmer - the fields are unmapped
+		// otherwise (see createCustomMapping)
+		if (Stemmers.isSupported(contentLocale.getLocale())) {
+			doc.put("allTextStemmed", apuDocument.getAllText());
+			if (apuDocument.getName() != null) {
+				doc.put("nameStemmed", List.of(apuDocument.getName()));
+			}
+			doc.put("nameVariantsStemmed", apuDocument.getNameVariants());
+		}
 		return doc;
 	}
 
@@ -604,6 +795,15 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 		// derived global dating bounds (min ~L / max ~H per document) - dating sort
 		customMapping.put("dateL", Map.of("type", "date"));
 		customMapping.put("dateH", Map.of("type", "date"));
+		// inflection-aware companions (R-17), only where the content locale has a
+		// stemmer: an unsupported locale gets no stemmed fields at all, the same
+		// documents the embedded engine produces
+		if (Stemmers.isSupported(contentLocale.getLocale())) {
+			Map<String, Object> stemmed = Map.of("type", "text", "analyzer", IndexConfig.FOLDING_STOP_AND_STEM);
+			customMapping.put("allTextStemmed", stemmed);
+			customMapping.put("nameStemmed", stemmed);
+			customMapping.put("nameVariantsStemmed", stemmed);
+		}
 		for (ItemType allItemType : typesHolder.getAllItemTypes()) {
 			if (!allItemType.isIndexed()) {
 				continue;
@@ -613,10 +813,11 @@ public class ElasticsearchSearchIndex implements SearchIndex {
 			switch (allItemType.getType()) {
 				case STRING:
 					dataType = "text";
-					if (allItemType.getIndexFolding() == null || allItemType.getIndexFolding()) { //defaults to folded
+					// the same decision as TypesLoader.indexedFieldSignature, which
+					// puts it in the schema fingerprint
+					if (allItemType.isIndexFoldingEnabled()) {
 						fieldProperties.put("analyzer", IndexConfig.FOLDING_AND_TOKENIZING_STOP);
-					} else if (Boolean.FALSE.equals(allItemType.getIndexFolding())
-							&& Boolean.TRUE.equals(allItemType.getCaseInsensitive())) {
+					} else if (allItemType.isCaseInsensitiveEnabled()) {
 						fieldProperties.put("analyzer", IndexConfig.TEXT_LONG_KEYWORD_CI);
 						fieldProperties.put("search_analyzer", IndexConfig.TEXT_LONG_KEYWORD_CI);
 					} else {  //unfolded also means untokenized for us

@@ -1,4 +1,4 @@
-# Dev mode (doc/search-port.md, S5): the whole stack with ZERO external services -
+# Dev mode (doc-design/search-port.md, S5): the whole stack with ZERO external services -
 # in-memory H2 (real Liquibase changelog) + embedded Lucene search engine + sample
 # data imported through the real import mechanism at startup (import.input-dir).
 #
@@ -33,11 +33,6 @@ spring:
 search:
   engine: lucene
 
-management:
-  health:
-    elasticsearch:
-      enabled: false
-
 # The display model, the facets and the result layout are the SHARED Czech
 # defaults from distribution/config - the same files a release bundles. Dev mode
 # runs on them on purpose: the shipped defaults are then exercised on every dev
@@ -59,6 +54,12 @@ tile:
 system:
   expose-version: true
 
+# and so is the reason a request failed: dev shows it in the response body, which
+# a public deployment does not (it would carry exception text on a 500)
+server:
+  error:
+    include-message: always
+
 webResources:
   pageTemplate: ./dev-data/config/pageTemplate.yaml
   news: ./dev-data/config/news.yaml
@@ -68,6 +69,13 @@ webResources:
   topImage: ./dev-data/config/photo.png
   # structured search results: the three books of arch-desc-1820 carry a <result>
   resultLayout: ../distribution/config/resultLayout.yaml
+  # citations run the shipped script over the shipped configuration, as a deployment does
+  citation: ../distribution/config/citation.yaml
+  # orders: the basket and the form work against this; sending one needs the
+  # order service, which the dev loop does not start
+  order: ../distribution/config/order.yaml
+  # attribution of digital objects (dedication + license statements)
+  daoFooter: ./dev-data/config/daoFooter.yaml
   # Two directories, as a real deployment does it: the SHARED Czech configuration
   # carries the result icons and the placeholder home-page pictures, and dev adds
   # one of its own for assets that must not ship (demo-mark.svg). A name is looked

@@ -18,9 +18,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.google.common.net.UrlEscapers;
-
 import cz.aron.api.rest.FileApi;
+import cz.aron.commons.HttpUtils;
 import cz.aron.repository.DaoFileRepository;
 import cz.aron.service.FileManagerService;
 
@@ -47,10 +46,6 @@ public class DownloadFile implements FileApi {
 		try {
 			long size = size(path);
 
-			String fileName = "filename=\"" + path.getFileName().toString() + "\"";
-			String fileNameAsterisk = "filename*=UTF-8''"
-					+ UrlEscapers.urlFragmentEscaper().escape(path.getFileName().toString());
-
 			MediaType contentType = digitalObjectFile.getContentType() != null
 					? MediaType.parseMediaType(digitalObjectFile.getContentType())
 					: MediaType.APPLICATION_OCTET_STREAM;
@@ -60,7 +55,8 @@ public class DownloadFile implements FileApi {
 
 			return ResponseEntity.ok()
 					.header(HttpHeaders.CACHE_CONTROL, "public, max-age=604800")
-					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; " + fileName + "; " + fileNameAsterisk)
+					.header(HttpHeaders.CONTENT_DISPOSITION,
+							HttpUtils.contentDisposition("attachment", path.getFileName().toString()))
 					.header(HttpHeaders.CONTENT_LENGTH, String.valueOf(size))
 					.contentType(contentType)
 					.body(new InputStreamResource(stream));

@@ -19,6 +19,7 @@ tags:
   - name: ui
   - name: search
   - name: apu
+  - name: dao
 paths:
   /api/v1/apu/search:
     post:
@@ -91,6 +92,85 @@ paths:
           description: The client has made a conditional request and the resource has not been modified.
       tags:
         - apu
+  /api/v1/apu/{uuid}/citations:
+    get:
+      operationId: Apu_getCitations
+      description: |-
+        Citations of one APU - one entry per configured citation form covering the
+        record's type, in configured order (`UiConfig.citations` says which those
+        are, so a client knows before asking whether to offer the action).
+
+        The text is rendered server-side because an archival citation is archival
+        grammar, not string formatting: it is composed from the record, the fund
+        it belongs to and that fund's institution, its wording is agreed with the
+        archives, and it may draw on description items no detail response carries
+        (a source system can prepare a value for citation without displaying it).
+        A client copies it verbatim; it never re-composes or reformats one.
+
+        Responses carry no `ETag`: the text follows deployment configuration
+        rather than the record alone, and a citation norm may date the access.
+
+        A form that cannot render this record - an archival description whose
+        fund is missing, say - is left out rather than reported, since a reader
+        can do nothing about it. When no form renders, the response is a 422 and
+        which piece was missing is logged on the server: that is a data error,
+        diagnosis for whoever looks into the data, while the reader gets the UI's
+        own localized message. The reason travels in the response body only where
+        a deployment asks for it (`server.error.include-message`), which a public
+        portal does not - the same body would then carry exception text on a 500.
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LangParam'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Citation'
+      tags:
+        - apu
+  /api/v1/apu/{uuid}/order-item:
+    get:
+      operationId: Apu_getOrderItem
+      description: |-
+        What an order says about one APU - the record as the archive's reading
+        room needs it identified (its fund, its identifiers, where it is stored)
+        and the institution the order goes to. A client puts it into the
+        reader's basket and later sends it, unchanged, to the order service.
+
+        Composed server-side by the deployment's order script for the reason a
+        citation is: it draws on the record's fund and that fund's institution,
+        and on description items a detail response need not carry.
+
+        Offered only for records whose detail says `orderable`. Any other record
+        and a record the script cannot describe - an archival description whose
+        fund is missing, say - are a 422; which piece was missing is logged on
+        the server and travels in the body only where a deployment asks for it,
+        as with `getCitations`. Responses carry no `ETag`: the content follows
+        the deployment's script rather than the record alone.
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LangParam'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderItem'
+      tags:
+        - apu
   /api/v1/apu/{uuid}/tree:
     get:
       operationId: Apu_getTreeNodes
@@ -144,6 +224,120 @@ paths:
           description: The client has made a conditional request and the resource has not been modified.
       tags:
         - apu
+  /api/v1/daofile/{id}:
+    get:
+      operationId: DaoFile_getContent
+      description: |-
+        Content of one file, streamed with its real MIME type. Serves stored
+        files and referenced files the deployment allows (`files.referenced-dirs`);
+        externally hosted files are never proxied - their `url` points at the
+        external server directly. Supports conditional and range requests.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The file's `FileInfo.id`.
+          schema:
+            type: string
+        - name: download
+          in: query
+          required: false
+          description: True = download disposition (attachment); default is inline.
+          schema:
+            type: boolean
+          explode: false
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: If-Modified-Since
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            ETag:
+              required: false
+              schema:
+                type: string
+            Last-Modified:
+              required: false
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The client has made a conditional request and the resource has not been modified.
+      tags:
+        - dao
+  /api/v1/daofile/{id}/tiles/image.dzi:
+    get:
+      operationId: DaoFile_getDziDescriptor
+      description: |-
+        Deep Zoom descriptor of a TILE file. Tile images resolve relative to
+        this URL (`image_files/...`), which is how deep-zoom viewers fetch them.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The TILE file's `FileInfo.id`.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/xml:
+              schema:
+                type: string
+                format: binary
+      tags:
+        - dao
+  /api/v1/daofile/{id}/tiles/image_files/{level}/{tile}:
+    get:
+      operationId: DaoFile_getTileImage
+      description: One tile image of a TILE file's Deep Zoom pyramid.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The TILE file's `FileInfo.id`.
+          schema:
+            type: string
+        - name: level
+          in: path
+          required: true
+          description: Pyramid level.
+          schema:
+            type: integer
+            format: int32
+        - name: tile
+          in: path
+          required: true
+          description: 'Tile file name: `{column}_{row}.{format}`.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+      tags:
+        - dao
   /api/v1/facets:
     get:
       operationId: Search_getFacets
@@ -151,10 +345,16 @@ paths:
         Typed facet definitions of one section, in the deployment-configured
         order. Labels are server-localized (deployment configuration is the
         label source).
+
+        Without `apuType` these are the general search's **built-in** facets
+        (reserved codes, see `SearchFilter.facet`): they carry no deployment
+        configuration, because a search spanning every record type cannot be
+        scoped by a section's item types. Their labels are server-localized all
+        the same, so a client needs no vocabulary of its own.
       parameters:
         - name: apuType
           in: query
-          required: true
+          required: false
           schema:
             $ref: '#/components/schemas/ApuType'
           explode: false
@@ -367,12 +567,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AttachmentInfo'
-          description: Attachments (metadata only; binary serving arrives with a later slice).
+          description: Attachments, with ready-to-use file URLs.
         digitalObjects:
           type: array
           items:
             $ref: '#/components/schemas/DigitalObjectInfo'
-          description: Digital objects (metadata only; file/tile serving arrives with a later slice).
+          description: Digital objects, with ready-to-use file/tile URLs.
+        orderable:
+          type: boolean
+          description: |-
+            Present and `true` when this record can be ordered (`Apu.getOrderItem`):
+            the deployment takes orders, of this record type, and the record carries
+            what the deployment requires of an orderable one (a storage unit, say).
+            Decided by the server because that requirement may rest on description
+            items that are not displayed and therefore not in `parts`.
       description: Display-ready detail of one APU (the render model).
     ApuLink:
       type: object
@@ -423,7 +631,10 @@ components:
         apuType:
           allOf:
             - $ref: '#/components/schemas/ApuType'
-          description: Section restriction; unset = search across all types (general search, no facets).
+          description: |-
+            Section restriction; unset = search across all types (the general
+            search), whose facets are the built-in ones - `getFacets` without an
+            `apuType` lists them.
         query:
           type: string
           description: Fulltext query over the APU name and description; unset = match all.
@@ -460,6 +671,15 @@ components:
             Requested accuracy of `total`: matching APUs are counted exactly up to
             this value (see `totalRelation`). Unset = the server default (10 000);
             the server clamps the value to its configured maximum.
+        facets:
+          type: boolean
+          description: |-
+            Whether to compute and return the facets (`facets`) and the per-type
+            counts (`typeCounts`). Both describe the whole matching set, not the
+            page, so a client that keeps them from an earlier answer turns this off
+            when it only pages within an unchanged search: the server then skips
+            every aggregation and the response carries neither field.
+          default: true
       description: Search request over APUs.
     ApuSearchResponse:
       type: object
@@ -467,9 +687,8 @@ components:
         - total
         - totalRelation
         - queryMode
+        - sort
         - items
-        - facets
-        - typeCounts
       properties:
         total:
           type: integer
@@ -489,6 +708,12 @@ components:
             STRICT = every query word had to match. RELAXED = the strict query had no
             hits and the server automatically retried with any-word matching - the UI
             labels such results.
+        sort:
+          allOf:
+            - $ref: '#/components/schemas/SortMode'
+          description: |-
+            The order the items are in: the requested mode, or what AUTO resolved
+            to - never AUTO itself, so a client can show the order it got.
         items:
           type: array
           items:
@@ -501,6 +726,7 @@ components:
             Per-facet results of the section (multi-select semantics), each shaped by
             its facet kind - see the `FacetResult` specializations. A facet's full
             option list (beyond the bucket limit) comes from `getFacetOptions`.
+            Absent when the request asked for `facets: false`.
         typeCounts:
           type: array
           items:
@@ -509,6 +735,7 @@ components:
             Matching APUs per type, count descending. The query and all filters
             apply; the request's own `apuType` restriction does NOT - a user browsing
             one section still sees the other sections' counts and can switch there.
+            Absent when the request asked for `facets: false`.
       description: Search response.
     ApuType:
       type: string
@@ -532,7 +759,75 @@ components:
           allOf:
             - $ref: '#/components/schemas/FileInfo'
           description: The attachment's file.
-      description: Attachment of an APU (metadata; binary serving arrives with a later slice).
+      description: Attachment of an APU.
+    Citation:
+      type: object
+      required:
+        - code
+        - label
+        - text
+      properties:
+        code:
+          type: string
+          description: Code of the form this text follows (`CitationForm.code`).
+        label:
+          type: string
+          description: Server-localized display name of the form.
+        text:
+          type: string
+          description: |-
+            The citation itself, ready to be copied verbatim into a bibliography.
+            Plain text, in the deployment's own citation language - the wording is
+            the archives' agreement, not product UI, so it does not follow `lang`
+            unless the configured form itself distinguishes languages.
+      description: One rendered citation of a record, in one citation form.
+    CitationForm:
+      type: object
+      required:
+        - code
+        - label
+        - apuTypes
+      properties:
+        code:
+          type: string
+          description: Stable code of the form as configured (e.g. `DEFAULT`, `CSN_ISO_690`).
+        label:
+          type: string
+          description: Server-localized display name of the form.
+        apuTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApuType'
+          description: |-
+            Record types the form covers. A record of any other type has no citation
+            of this form.
+      description: |-
+        One citation form the deployment offers. What a citation *says* - which
+        identifiers appear, in which order, with which abbreviations - is agreed
+        between the deployment and its archivists per citation norm, so this contract
+        carries only a form's identity, its name and where it applies.
+    DaoFooter:
+      type: object
+      properties:
+        dedication:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextRun'
+          description: The deployment's standing credit line, when configured.
+        license:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextRun'
+          description: The license statement matched to the object's license code.
+        licenseImage:
+          type: string
+          description: Ready-to-use URL of the license mark image, when the entry names one.
+      description: |-
+        Attribution shown with a digital object: a dedication (the deployment's
+        standing credit line) and the license statement matched to the object's
+        license code (with a `default` entry as the fallback). Prose is text runs -
+        links travel inside the sentence and the client renders anchors, never
+        configured markup (the home-page footer's rule).
     DatingBounds:
       type: object
       required:
@@ -556,6 +851,20 @@ components:
           allOf:
             - $ref: '#/components/schemas/DatingBounds'
           description: Absent when no matching document carries a dating.
+        undatedCount:
+          type: integer
+          format: int64
+          description: |-
+            How many matching records carry no dating in this facet's field - the ones
+            a dating filter leaves out unless `RangeFilter.includeUndated` is set.
+            Counted like `bounds`, with the facet's own RANGE filter excluded, so the
+            number does not change when the reader moves the slider.
+
+            Zero is the normal answer wherever every record is dated (an archival
+            description, a fond), which is why a client should offer the
+            include-undated choice only when this count is greater than zero:
+            whether the choice is meaningful is a property of the data, not of the
+            deployment's configuration.
       allOf:
         - $ref: '#/components/schemas/FacetResult'
       description: Dating bounds of a UNITDATE facet.
@@ -642,6 +951,19 @@ components:
           type: string
         permalink:
           type: string
+        license:
+          type: string
+          description: |-
+            License code of the object, as delivered by the source system - the
+            machine-readable form. What a reader sees of it is `footer`.
+        footer:
+          allOf:
+            - $ref: '#/components/schemas/DaoFooter'
+          description: |-
+            The deployment's attribution statement for this object - shown with the
+            object wherever it is viewed. Server-resolved from the deployment's
+            daoFooter configuration in the requested language; absent when the
+            deployment configures none.
         files:
           type: array
           items:
@@ -710,6 +1032,38 @@ components:
           type: integer
           format: int32
           description: Bucket limit when expanded (ENUM facets); unset = no limit.
+        offeredWhen:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetValueCondition'
+          description: |-
+            Offered only while EVERY one of these conditions holds; absent = offered
+            whenever its `display` says so.
+
+            A deployment writes such a facet for a narrowing that only makes sense
+            further in: an archival description offers the register facet of the
+            register kind the reader picked, not all seven at once. The client
+            evaluates it, because whether a condition holds depends on the filters the
+            client holds - the definitions of a section are the same for everyone and
+            stay cacheable.
+
+            A filter on a facet whose conditions stop holding is **dropped**: the
+            reader removed the selection the constraint depended on, and a constraint
+            with no ground left is not one they could act on. The server keeps
+            accepting such a filter, so a shared link stays answerable while the
+            client settles it.
+        optionTooltips:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetOptionTooltip'
+          description: |-
+            Per-option explanations of an enumerated facet - what "technical drawing"
+            covers, where the value alone does not say. Server-localized like every
+            other display text here.
+
+            Not on the buckets, where they would seem to belong: bucket counts come
+            from `search`, which takes no language. A client matches an entry to an
+            option the same way the conditions do, by value or by displayed label.
       description: Definition of one search facet (deployment-configured).
     FacetDisplay:
       type: string
@@ -717,6 +1071,18 @@ components:
         - ALWAYS
         - DETAIL
       description: When the facet is offered.
+    FacetOptionTooltip:
+      type: object
+      required:
+        - value
+        - tooltip
+      properties:
+        value:
+          type: string
+          description: The option this belongs to - its value, or the label it is shown under.
+        tooltip:
+          type: string
+      description: One option's explanation (see `FacetDef.optionTooltips`).
     FacetOptionsRequest:
       type: object
       required:
@@ -798,6 +1164,26 @@ components:
         - REF
         - UNITDATE
       description: Facet kinds (mirrors the searchConfig.yaml model).
+    FacetValueCondition:
+      type: object
+      required:
+        - facet
+        - value
+      properties:
+        facet:
+          type: string
+          description: Code of the facet whose selection is examined.
+        value:
+          type: string
+          description: The value that facet must have selected.
+      description: |-
+        "That facet has this value selected" - one condition of `FacetDef.offeredWhen`.
+
+        The named facet's own selection is a set, so the condition holds when ANY of
+        its selected values matches (the reader may be looking at several kinds of
+        register at once). `value` is matched against a selected value or against the
+        label that value is displayed under, because a deployment naming a reference
+        facet's option thinks of its name, not of its uuid.
     FileInfo:
       type: object
       required:
@@ -805,7 +1191,7 @@ components:
       properties:
         id:
           type: string
-          description: File id for the (future) file-serving endpoints.
+          description: File id - the key of the `DaoFile` endpoints.
         fileType:
           allOf:
             - $ref: '#/components/schemas/FileType'
@@ -822,6 +1208,25 @@ components:
         selected:
           type: boolean
           description: The file a viewer should open first.
+        position:
+          type: integer
+          format: int32
+          description: |-
+            1-based page position within the digital object. Files of different
+            roles sharing a position are renditions of the same page; clients match
+            them by this value, never by list order.
+        url:
+          type: string
+          description: |-
+            Ready-to-use content URL - portal-served or external, the server
+            decides; clients never assemble file URLs. Absent when the content is
+            not servable (e.g. a tile pyramid, which is reached via `dziUrl`, or a
+            referenced file outside the deployment's allowed directories).
+        dziUrl:
+          type: string
+          description: |-
+            Deep Zoom descriptor URL of a TILE file - portal-served or an external
+            image server's, the server decides. Tile images resolve relative to it.
       description: One file of a digital object or attachment.
     FileType:
       type: string
@@ -1064,6 +1469,103 @@ components:
         - NEWS
         - HELP
       description: Portal sections available for the top-level menu.
+    OrderInstitution:
+      type: object
+      required:
+        - name
+        - code
+      properties:
+        name:
+          type: string
+        code:
+          type: string
+          description: Code of the archive - what the order service routes the order by.
+      description: The archive an order is addressed to.
+    OrderItem:
+      type: object
+      required:
+        - archivalie
+        - institution
+      properties:
+        archivalie:
+          allOf:
+            - $ref: '#/components/schemas/OrderedRecord'
+          description: The ordered record.
+        institution:
+          allOf:
+            - $ref: '#/components/schemas/OrderInstitution'
+          description: The archive keeping the record - the addressee of the order.
+        badatelna:
+          allOf:
+            - $ref: '#/components/schemas/OrderReadingRoom'
+          description: |-
+            The reading room the record is ordered into, where the deployment's
+            script distinguishes several of one archive. Records of different
+            reading rooms go into separate orders.
+      description: |-
+        One record as an order names it, with the institution the order goes to.
+
+        The property names are those of the order service's contract
+        (`archivalie`, `badatelna`, ...), deliberately: the order script of a
+        deployment produces this object, the order service consumes it, and the
+        portal only carries it from one to the other.
+    OrderReadingRoom:
+      type: object
+      required:
+        - name
+        - code
+      properties:
+        name:
+          type: string
+        code:
+          type: string
+      description: A reading room of an archive.
+    OrderedRecord:
+      type: object
+      required:
+        - cisloNad
+      properties:
+        cisloNad:
+          type: integer
+          format: int32
+          description: Number of the record's fund in the national register (NAD).
+        dilciList:
+          type: integer
+          format: int32
+          description: Sub-number of the fund (the part after the slash of `12/3`).
+        nazevArchivnihoSouboru:
+          type: string
+          description: Name of the record's fund.
+        ukladaciJednotka:
+          type: string
+          description: Storage unit (box, book, ...) the record is kept in.
+        aipId:
+          type: string
+          description: Identifier of the record's archival information package.
+        archivniIdentifikator:
+          type: string
+          description: Reference code and inventory number, as one text.
+        jineOznaceni:
+          type: string
+          description: Every other identifier the description carries, as one text.
+        popis:
+          type: string
+          description: The record's name.
+        formNazev:
+          type: string
+          description: Name of the record's form.
+        uplnyPopis:
+          type: string
+          description: The record's name preceded by those of its ancestors, root first.
+        url:
+          type: string
+          description: |-
+            Public address of the record. Filled by the client that takes the item
+            into a basket - only it knows the address the portal is published at.
+        datace:
+          type: string
+          description: Dating of the record, as text.
+      description: Identification of an ordered record, as the reading room needs it.
     PartViewType:
       type: string
       enum:
@@ -1083,6 +1585,18 @@ components:
           type: string
         to:
           type: string
+        includeUndated:
+          type: boolean
+          description: |-
+            Whether records carrying no dating in this facet's field match as well.
+            Off by default, so the filter means what it says - a record with no date
+            is not in 1805-1852. It exists because in a result set mixing dated and
+            undated records (the general search: access points and archives are often
+            undated) excluding them silently hides records the reader's query did
+            match, for a reason the reader cannot see. `DatingFacetResult.undatedCount`
+            is what makes that number visible, and this flag is how the reader acts
+            on it.
+          default: false
       allOf:
         - $ref: '#/components/schemas/SearchFilter'
       description: |-
@@ -1273,7 +1787,12 @@ components:
             subtype share one type.
         facet:
           type: string
-          description: Code of the facet the filter applies to.
+          description: |-
+            Code of the facet the filter applies to - a deployment-configured facet of
+            the section, or one of the reserved built-in codes the general search
+            offers (`~DATE`, `~TYPE`, `~RELATED`). A leading tilde cannot occur in an
+            item-type code, so a reserved code can never collide with a configured
+            facet.
       discriminator:
         propertyName: kind
         mapping:
@@ -1310,8 +1829,10 @@ components:
         search page receives them as ordinary constraints the reader can see in the
         sidebar and undo - a tile is a starting point, not a locked scope.
 
-        `apuType` is required: filters are validated against the section's configured
-        facets, and the general search (no section) has none.
+        `apuType` is required: a tile's filters are validated against the section's
+        configured facets at startup, so a tile can never lead into a search the
+        server then rejects. The general search's built-in facets are deliberately
+        not offered here - a tile names a destination, and "everything" is not one.
     SortMode:
       type: string
       enum:
@@ -1496,6 +2017,7 @@ components:
         - localizations
         - menuItems
         - footerLinks
+        - citations
       properties:
         name:
           type: string
@@ -1531,6 +2053,43 @@ components:
             What the deployment publishes on its own home page: groups of curated
             entry points. Absent when it configures none - the home page is then the
             search box alone.
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CitationForm'
+          description: |-
+            Citation forms this deployment offers, in display order, and the record
+            types each of them covers - the record page offers a citation only where
+            a form covers the record's type, so a reader is never offered one that
+            cannot be produced.
+
+            A list because archival practice knows several citation norms: adding a
+            second one is deployment configuration, not a contract change. Empty when
+            the deployment configures none, which turns the feature off.
+        orders:
+          type: boolean
+          description: |-
+            Whether this deployment takes orders of archival material: a reader
+            collects records into a basket and sends an order to the archive that
+            keeps them. Absent means it does not, and a client then offers nothing of
+            the feature - not even a basket filled on an earlier visit.
+
+            Which records can be ordered is said per record (`ApuDetail.orderable`),
+            what an order says about one by `Apu.getOrderItem`. Taking the order is
+            not part of this API: it is sent to the deployment's order service,
+            which is published beside the portal at `/api/orders`.
+        orderCommitUrl:
+          type: string
+          description: |-
+            Where a reader completes an order the order service has taken - another
+            application of the deployment. A client opens, in a new browser tab, this
+            address with the order number the service answered appended,
+            percent-encoded; nothing else is added, so the address ends the way its
+            target needs (`.../order/`, `...?order=`). Always an absolute `http(s)`
+            address.
+
+            Absent when the deployment configures none, or takes no orders: a sent
+            order then needs no further step.
       description: UI configuration of the deployment.
     UnitDateItem:
       type: object

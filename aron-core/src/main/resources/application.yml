@@ -5,6 +5,12 @@ spring:
     open-in-view: false
   jackson:
     default-property-inclusion: non_null
+  mvc:
+    # A refused request (404 "No such APU.", 400 for a filter the section does
+    # not have, ...) logs its reason as a WARN. The response body leaves it out
+    # unless server.error.include-message says otherwise, so the log is where a
+    # public portal's administrator reads it (operations.rst, "Why a request failed").
+    log-resolved-exception: true
 
 server:
   # The old API lives under /api/aron as a MAPPING prefix (see WebConfig), not a
@@ -21,4 +27,29 @@ server:
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
     # Compress the response only if the response size is at least 1KB
     min-response-size: 1024
+
+# Monitoring (doc-design/health-metrics.md). Actuator runs on a port of its own bound to
+# 127.0.0.1 - cz.aron.monitoring.ManagementPortListener resolves it at startup - so
+# these endpoints are never reachable through the portal's port. HEALTH_URL of the
+# deployment scripts is the readiness group: the startup has finished (search
+# bootstrap included), the database answers, the search index answers a search.
+# Transfagent is deliberately not part of health: readers are served without it.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        readiness:
+          include: readinessState,db,searchIndex,diskSpace
+  health:
+    # checks the cluster rather than the index and reports DOWN under the embedded
+    # engine; the searchIndex contributor checks the index on either engine
+    elasticsearch:
+      enabled: false
 

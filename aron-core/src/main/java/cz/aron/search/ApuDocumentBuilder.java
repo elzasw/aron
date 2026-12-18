@@ -28,7 +28,7 @@ import cz.aron.mapper.ApuSerializer;
  * Builds the engine-neutral {@link ApuDocument} from an {@link ApuEntity}: walks
  * the Kryo-serialized parts and types every value according to the types.yaml
  * display model. This is the single conversion shared by all search-engine
- * adapters (see doc/search-port.md).
+ * adapters (see doc-design/search-port.md).
  */
 @Component
 public class ApuDocumentBuilder {
@@ -125,7 +125,7 @@ public class ApuDocumentBuilder {
 								values.put(itemType.getCode() + "~H", Collections.singletonList(toYear));
 							}
 							// boundary years as plain text - the only text-searchable part
-							// of a dating (doc/search-relevance.md, B13)
+							// of a dating (doc-design/search-relevance.md, B13)
 							addAllText(document, fulltext, yearOf(fromYear));
 							addAllText(document, fulltext, yearOf(toYear));
 						} catch (JsonProcessingException e) {
@@ -152,8 +152,10 @@ public class ApuDocumentBuilder {
 								.add(indexedLabel);
 						values.computeIfAbsent(itemType.getCode() + "~ID~LABEL", k -> new java.util.ArrayList<>())
 								.add(data + "|" + targetLabel);
-						// references are text-searchable by their display label
+						// references are text-searchable by their display label...
 						addAllText(document, fulltext, indexedLabel);
+						// ...and score on the combined reference-labels field
+						document.getRefLabels().add(indexedLabel);
 					}
 				}
 			}
@@ -230,7 +232,7 @@ public class ApuDocumentBuilder {
 	 * Normalization of the exact-match tiers, diacritics preserved: lowercase,
 	 * whitespace collapsed, length-capped. ONE shared implementation for the
 	 * index side (here) and the query planner - exact tiers compare like with
-	 * like by construction (doc/search-relevance.md §4.1).
+	 * like by construction (doc-design/search-relevance.md §4.1).
 	 * <p>
 	 * Case folding is deliberately locale-independent ({@link Locale#ROOT}): Java
 	 * lowercases differently only for tr/az/lt, and keeping the tiers independent

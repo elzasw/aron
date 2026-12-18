@@ -5,11 +5,24 @@ import { Link, NavLink } from "react-router-dom";
 import { logoUrl } from "../api/client";
 import { useUiConfig } from "../api/useUiConfig";
 import { MenuItem } from "../api/generated";
+import BasketButton from "../orders/BasketButton";
 import { SECTIONS } from "../sections";
+import { STACKED } from "./breakpoints";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { PRIMARY_DARK, PRIMARY_MAIN } from "./palette";
+import useMediaQuery from "./useMediaQuery";
 
 export { PRIMARY_DARK, PRIMARY_MAIN } from "./palette";
+
+/**
+ * On a small screen the header is the logo alone: the sections, the basket
+ * and the language go to the bar at the window's bottom (AppBar), within the
+ * thumb's reach while the header scrolls away - and a row of tabs wrapped into
+ * two or three lines would take a phone screen's height from the content. The
+ * same bands as the pages stack on. A JS decision, because it changes what is
+ * rendered.
+ */
+const COMPACT_QUERY = STACKED;
 
 const useStyles = makeStyles({
   header: {
@@ -21,6 +34,10 @@ const useStyles = makeStyles({
     backgroundColor: PRIMARY_DARK,
     color: "#ffffff",
     minHeight: "72px",
+    // the frame is a one-viewport flex column; a page that overflows it would
+    // otherwise squeeze the header down to that minimum, and a wrapped second
+    // row of tabs would then be painted underneath the breadcrumb strip
+    flexShrink: 0,
     "@media (max-width: 860px)": {
       padding: `0 ${tokens.spacingHorizontalM}`,
       gap: tokens.spacingHorizontalM,
@@ -91,6 +108,8 @@ export default function AppHeader() {
   const [logoFailed, setLogoFailed] = useState(false);
   const { data: config } = useUiConfig();
   const name = config?.name ?? t("app.title");
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const menuItems = config?.menuItems ?? [];
 
   useEffect(() => {
     if (config) {
@@ -111,12 +130,19 @@ export default function AppHeader() {
             heading is its h1, so the portal name must not take that role */}
         {!logoFailed && <span className={styles.screenReaderOnly}>{name}</span>}
       </Link>
-      <nav className={styles.nav} aria-label={t("nav.main")}>
-        {(config?.menuItems ?? []).map((item) => (
-          <HeaderMenuItem key={item.code} item={item} />
-        ))}
-      </nav>
-      <LanguageSwitcher localizations={config?.localizations ?? []} />
+      {!compact && (
+        <>
+          <nav className={styles.nav} aria-label={t("nav.main")}>
+            {menuItems.map((item) => (
+              <HeaderMenuItem key={item.code} item={item} />
+            ))}
+          </nav>
+          {/* the reader's order basket: present only where the deployment
+              takes orders and something has been put in */}
+          <BasketButton />
+          <LanguageSwitcher localizations={config?.localizations ?? []} />
+        </>
+      )}
     </header>
   );
 }

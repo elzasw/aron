@@ -3,17 +3,22 @@ package cz.aron.web.v1;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.yaml.snakeyaml.Yaml;
 
 import cz.aron.api.v1.model.ApuType;
 import cz.aron.api.v1.model.HomePage;
 import cz.aron.api.v1.model.LinkTile;
 import cz.aron.api.v1.model.RangeFilter;
+import cz.aron.api.v1.model.SearchFilter;
 import cz.aron.api.v1.model.SearchTile;
 import cz.aron.api.v1.model.TextFilter;
 import cz.aron.api.v1.model.TileKind;
@@ -38,13 +43,24 @@ class HomePageConfigTest {
 			facet(FacetType.FULLTEXT, "TITLE", ApuType.ARCH_DESC),
 			facet(FacetType.UNITDATE, "UNIT~DATE", ApuType.ARCH_DESC),
 			facet(FacetType.MULTI_REF_EXT, "OLD~ONLY", ApuType.ARCH_DESC),
-			facet(FacetType.ENUM, "INST~REF", ApuType.FUND)));
+			facet(FacetType.ENUM, "INST~REF", ApuType.FUND),
+			dependentFacet(FacetType.ENUM, "RECORD~TYPE", ApuType.ARCH_DESC, "UNIT~TYPE", "matrika")));
 
 	private static FacetConfigDto facet(FacetType type, String source, ApuType apuType) {
 		var facet = new FacetConfigDto();
 		facet.setType(type);
 		facet.setSource(source);
 		facet.setWhen(Map.of("apuType", apuType.getValue()));
+		return facet;
+	}
+
+	/** A facet the search offers only once another facet has that value selected. */
+	private static FacetConfigDto dependentFacet(FacetType type, String source, ApuType apuType,
+			String onFacet, String onValue) {
+		var facet = facet(type, source, apuType);
+		facet.setWhen(Map.of("all", List.of(
+				Map.of("apuType", apuType.getValue()),
+				Map.of("filter", onFacet, "value", onValue))));
 		return facet;
 	}
 
@@ -140,6 +156,40 @@ class HomePageConfigTest {
 				});
 	}
 
+	/**
+	 * Every way a deployment may write a dating bound. YAML reads an unquoted
+	 * date or timestamp as a date of its own; the tile must still hand the search
+	 * a bound it reads as the deployment wrote it.
+	 */
+	static List<Arguments> datingBounds() {
+		return List.of(
+				Arguments.of("1850", "1850", LocalDateTime.of(1850, 1, 1, 0, 0)),
+				Arguments.of("1850-05-01", "1850-05-01", LocalDateTime.of(1850, 5, 1, 0, 0)),
+				Arguments.of("\"1850-05-01\"", "1850-05-01", LocalDateTime.of(1850, 5, 1, 0, 0)),
+				// built in a Julian calendar: read back from it, not shifted by ten days
+				Arguments.of("1500-05-01", "1500-05-01", LocalDateTime.of(1500, 5, 1, 0, 0)),
+				Arguments.of("1850-05-01T10:15:30", "1850-05-01T10:15:30", LocalDateTime.of(1850, 5, 1, 10, 15, 30)),
+				Arguments.of("1850-05-01 10:15:30.25", "1850-05-01T10:15:30.250",
+						LocalDateTime.of(1850, 5, 1, 10, 15, 30, 250_000_000)));
+	}
+
+	@ParameterizedTest(name = "from: {0}")
+	@MethodSource("datingBounds")
+	void aDatingBoundReachesTheSearchAsWritten(String written, String expected, LocalDateTime searched) {
+		var tile = (SearchTile) render(oneTile("""
+				- label: Podle datace
+				  apuType: ARCH_DESC
+				  filters:
+				    - facet: UNIT_DATE
+				      from: %s
+				""".formatted(written))).getGroups().get(0).getTiles().get(0);
+
+		assertThat(tile.getFilters()).singleElement().isInstanceOfSatisfying(RangeFilter.class, filter -> {
+			assertThat(filter.getFrom()).isEqualTo(expected);
+			assertThat(DatingBoundParser.parse(filter.getFrom(), false)).isEqualTo(searched);
+		});
+	}
+
 	@Test
 	void aTileLeadingOutOfThePortalIsALink() {
 		var page = render("""
@@ -195,206 +245,167 @@ class HomePageConfigTest {
 	}
 
 	@Test
-	void aFilterOnAFacetTheSectionDoesNotHaveFailsTheStartup() {
-		// the search endpoint answers 400 for such a filter, so the reader would
-		// follow the tile straight into an error page
-		assertThatThrownBy(() -> parse("""
+	void aTileEarnsAWaitingFacetBySelectingWhatItWaitsFor() {
+		// RECORD~TYPE is offered only once UNIT~TYPE has "matrika" selected;
+		// selecting it in the same tile is what makes such a tile work
+		var tiles = render("""
 				homepage:
 				  groups:
 				    - label: Skupina
 				      tiles:
-				        - label: Matriky
-				          apuType: FUND
+				        - label: Matriky narozených
+				          apuType: ARCH_DESC
 				          filters:
 				            - facet: UNIT_TYPE
 				              values: [matrika]
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("UNIT_TYPE")
-				.hasMessageContaining("FUND");
+				            - facet: RECORD_TYPE
+				              values: [narozeni]
+				""").getGroups().get(0).getTiles();
+
+		assertThat(tiles).singleElement().isInstanceOfSatisfying(SearchTile.class,
+				tile -> assertThat(tile.getFilters()).extracting(SearchFilter::getFacet)
+						.containsExactly("UNIT~TYPE", "RECORD~TYPE"));
 	}
 
-	@Test
-	void aFacetTheNewApiDoesNotServeCountsAsAbsent() {
-		// MULTI_REF_EXT is served by the old API only - a tile cannot use it
-		assertThatThrownBy(() -> parse("""
+	/** The group boilerplate around one tile, so a case shows only the tile it is about. */
+	private static String oneTile(String tile) {
+		return """
 				homepage:
 				  groups:
 				    - label: Skupina
 				      tiles:
-				        - label: Staré
-				          apuType: ARCH_DESC
-				          filters:
-				            - facet: OLD_ONLY
-				              values: [x]
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("OLD_ONLY");
+				%s""".formatted(tile.indent(8));
 	}
 
-	@Test
-	void aFilterShapeThatDoesNotFitTheFacetTypeFailsTheStartup() {
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          apuType: ARCH_DESC
-				          filters:
-				            - facet: UNIT_TYPE
-				              q: matrika
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("'values' list");
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Datace
-				          apuType: ARCH_DESC
-				          filters:
-				            - facet: UNIT_DATE
-				              values: [1800]
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("'from' or a 'to'");
+	/**
+	 * Everything a deployment can write that must stop the startup instead of
+	 * reaching a reader. The whole point of validating here is that the search
+	 * endpoint answers 400 for a filter a section has not configured, so an
+	 * unvalidated tile would lead the reader straight into an error page - which
+	 * is why every rejection is worth one row of its own.
+	 */
+	static List<Arguments> rejectedConfigurations() {
+		return List.of(
+				Arguments.of("filter on a facet the section does not have", oneTile("""
+						- label: Matriky
+						  apuType: FUND
+						  filters:
+						    - facet: UNIT_TYPE
+						      values: [matrika]
+						"""), List.of("UNIT_TYPE", "FUND")),
+				// MULTI_REF_EXT is served by the old API only - a tile cannot use it
+				Arguments.of("facet the new API does not serve", oneTile("""
+						- label: Staré
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: OLD_ONLY
+						      values: [x]
+						"""), List.of("OLD_ONLY")),
+				Arguments.of("text filter on an enum facet", oneTile("""
+						- label: Matriky
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_TYPE
+						      q: matrika
+						"""), List.of("'values' list")),
+				Arguments.of("values filter on a dating facet", oneTile("""
+						- label: Datace
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_DATE
+						      values: [1800]
+						"""), List.of("'from' or a 'to'")),
+				// the search would answer 400 to either bound
+				Arguments.of("dating bound that is not a date", oneTile("""
+						- label: Datace
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_DATE
+						      from: kolem 1850
+						"""), List.of("'from'", "kolem 1850")),
+				Arguments.of("dating bound on a day that does not exist", oneTile("""
+						- label: Datace
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: UNIT_DATE
+						      to: "1850-02-30"
+						"""), List.of("'to'", "1850-02-30")),
+				Arguments.of("both a url and a section", oneTile("""
+						- label: Matriky
+						  url: https://example.org
+						  apuType: ARCH_DESC
+						"""), List.of("not both")),
+				Arguments.of("neither a url nor a section", oneTile("""
+						- label: Matriky
+						"""), List.of("not both")),
+				// the old portal guessed in-app vs. external from the string; here an
+				// in-portal destination is a SEARCH tile and a link carries a scheme
+				Arguments.of("in-app or schemeless url", oneTile("""
+						- label: Archivalie
+						  url: /arch-desc?f=[]
+						"""), List.of("absolute http(s) or mailto")),
+				// a tile filtering a waiting facet without selecting what it waits for
+				// lands on a search that drops the filter again - a tile that boots
+				// fine and then does not do what it says
+				Arguments.of("waiting facet the tile does not earn", oneTile("""
+						- label: Druhy záznamů
+						  apuType: ARCH_DESC
+						  filters:
+						    - facet: RECORD_TYPE
+						      values: [narozeni]
+						"""), List.of("RECORD~TYPE", "UNIT~TYPE", "matrika")),
+				Arguments.of("a section COLLECTION does not have", oneTile("""
+						- label: Sbírky
+						  apuType: COLLECTION
+						"""), List.of("COLLECTION")),
+				Arguments.of("image outside the configured directory", oneTile("""
+						- label: Matriky
+						  url: https://example.org
+						  image: { name: ../secrets.txt }
+						"""), List.of("webResources.images")),
+				// a wider tile would break the responsive grid
+				Arguments.of("span outside 1-2", oneTile("""
+						- label: Matriky
+						  url: https://example.org
+						  columnSpan: 6
+						"""), List.of("columnSpan")),
+				// the value ends up in the page's style, so anything else is refused
+				Arguments.of("position that is not a CSS keyword", oneTile("""
+						- label: Matriky
+						  url: https://example.org
+						  image: { name: matriky.jpg, positionX: "50%; background: url(evil)" }
+						"""), List.of("CSS position keyword")),
+				Arguments.of("typo in a tile key", oneTile("""
+						- label: Matriky
+						  adress: https://example.org
+						"""), List.of("adress")),
+				Arguments.of("group without a label", """
+						homepage:
+						  groups:
+						    - style: LIST
+						      tiles:
+						        - label: Matriky
+						          url: https://example.org
+						""", List.of("label")),
+				Arguments.of("group without tiles", "homepage:\n  groups:\n    - label: Skupina\n",
+						List.of("no tiles")),
+				Arguments.of("unknown group style", """
+						homepage:
+						  groups:
+						    - label: Skupina
+						      style: FILLED
+						      tiles:
+						        - label: Matriky
+						          url: https://example.org
+						""", List.of("FILLED")));
 	}
 
-	@Test
-	void aTileMustLeadEitherOutOfThePortalOrIntoASection() {
-		String both = """
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				          apuType: ARCH_DESC
-				""";
-		String neither = """
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				""";
-		assertThatThrownBy(() -> parse(both)).isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("not both");
-		assertThatThrownBy(() -> parse(neither)).isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("not both");
-	}
-
-	@Test
-	void anInAppOrSchemelessUrlFailsTheStartup() {
-		// the old portal guessed in-app vs. external from the string; here an
-		// in-portal destination is a SEARCH tile and a link always carries a scheme
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Archivalie
-				          url: /arch-desc?f=[]
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("absolute http(s) or mailto");
-	}
-
-	@Test
-	void collectionHasNoSectionToSearchIn() {
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Sbírky
-				          apuType: COLLECTION
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("COLLECTION");
-	}
-
-	@Test
-	void unservableImageSpanOrPositionFailsTheStartup() {
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				          image: { name: ../secrets.txt }
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("webResources.images");
-		// a wider tile would break the responsive grid
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				          columnSpan: 6
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("columnSpan");
-		// the value ends up in the page's style, so anything else stops the startup
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				          image: { name: matriky.jpg, positionX: "50%; background: url(evil)" }
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("CSS position keyword");
-	}
-
-	@Test
-	void aTypoInAKeyOrAMissingLabelFailsTheStartup() {
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      tiles:
-				        - label: Matriky
-				          adress: https://example.org
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("adress");
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - style: LIST
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("label");
-		assertThatThrownBy(() -> parse("homepage:\n  groups:\n    - label: Skupina\n"))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("no tiles");
-	}
-
-	@Test
-	void unknownStyleFailsTheStartup() {
-		assertThatThrownBy(() -> parse("""
-				homepage:
-				  groups:
-				    - label: Skupina
-				      style: FILLED
-				      tiles:
-				        - label: Matriky
-				          url: https://example.org
-				"""))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("FILLED");
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("rejectedConfigurations")
+	void anUnusableTileFailsTheStartup(String name, String yaml, List<String> messageParts) {
+		var thrown = assertThatThrownBy(() -> parse(yaml)).isInstanceOf(IllegalStateException.class);
+		// the message has to name what the operator must fix, not only that something is wrong
+		messageParts.forEach(thrown::hasMessageContaining);
 	}
 
 }

@@ -1,0 +1,385 @@
+import {
+  Button,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Overflow,
+  OverflowDivider,
+  OverflowItem,
+  ToggleButton,
+  Tooltip,
+  makeStyles,
+  mergeClasses,
+  tokens,
+  useIsOverflowItemVisible,
+  useOverflowMenu,
+} from "@fluentui/react-components";
+import {
+  ArrowDownload20Regular,
+  ArrowRotateClockwise20Regular,
+  ArrowRotateCounterclockwise20Regular,
+  CompassNorthwest20Regular,
+  FullScreenMaximize20Regular,
+  FullScreenMinimize20Regular,
+  LockClosed20Regular,
+  LockOpen20Regular,
+  MoreHorizontal20Regular,
+  Open20Regular,
+  Share20Regular,
+  ZoomFit20Regular,
+  ZoomIn20Regular,
+  ZoomOut20Regular,
+} from "@fluentui/react-icons";
+import type { ReactElement } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import ControlsHelp from "./ControlsHelp";
+import ImageSettings, { type ImageAdjustments } from "./ImageSettings";
+import { PageInput, usePageCommands } from "./PageControls";
+
+const useStyles = makeStyles({
+  // the Overflow contract: the container itself clips and may shrink, or the
+  // bar would spill over the splitter instead of collapsing into the menu. It
+  // spans the width it is given; the controls sit in a bubble inside it, as
+  // wide as they are - a container that took their width would never overflow.
+  // The padding keeps the bubble's shadow inside the clip.
+  bar: {
+    display: "flex",
+    // centered over the canvas, the old portal's arrangement
+    justifyContent: "center",
+    padding: "4px",
+    overflow: "hidden",
+    minWidth: 0,
+  },
+  group: {
+    display: "flex",
+    flexWrap: "nowrap",
+    alignItems: "center",
+    columnGap: "2px",
+    whiteSpace: "nowrap",
+  },
+  // an icon needs a square button, not Fluent's 64px text-button minimum
+  iconButton: {
+    minWidth: "28px",
+    maxWidth: "28px",
+    paddingLeft: 0,
+    paddingRight: 0,
+  },
+  divider: {
+    width: "1px",
+    height: "20px",
+    backgroundColor: tokens.colorNeutralStroke2,
+    marginLeft: tokens.spacingHorizontalXS,
+    marginRight: tokens.spacingHorizontalXS,
+  },
+});
+
+/** One toolbar command: an icon button inline, a labelled menu item when overflowed. */
+export interface Command {
+  id: string;
+  label: string;
+  icon: ReactElement;
+  action: () => void;
+  disabled?: boolean;
+  /** A toggle: pressed state shown on the button and ticked in the menu. */
+  active?: boolean;
+  /** Higher survives longer when space runs out. */
+  priority: number;
+  group: string;
+  /** Inline anchor semantics (download, the viewer's own page) instead of a plain button. */
+  href?: string;
+  download?: string;
+}
+
+interface ViewerToolbarProps {
+  pageCount: number;
+  currentIndex: number;
+  onGoTo: (index: number) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onZoomFit: () => void;
+  onRotateLeft: () => void;
+  onRotateRight: () => void;
+  /** Download of the current page's published file; absent = nothing to download. */
+  downloadUrl?: string;
+  downloadName?: string;
+  onCopyLink: () => void;
+  /** In-app route of the viewer's own page; absent when the viewer already is that page. */
+  ownPageUrl?: string;
+  /**
+   * Whether the viewer is the browser's fullscreen element; absent where the
+   * browser offers no Fullscreen API, and then no control is shown.
+   */
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  navigatorShown: boolean;
+  onToggleNavigator: () => void;
+  viewportLocked: boolean;
+  onToggleViewportLock: () => void;
+  adjustments: ImageAdjustments;
+  onAdjust: (adjustments: ImageAdjustments) => void;
+  /** The page list carries the page controls; the help still names them. */
+  pagingElsewhere?: boolean;
+  /** The bubble the controls sit in: the host's look. */
+  className?: string;
+}
+
+function CommandButton({ command }: { command: Command }) {
+  const styles = useStyles();
+  let button;
+  if (command.href !== undefined) {
+    button = (
+      <Button
+        as="a"
+        appearance="subtle"
+        size="small"
+        className={styles.iconButton}
+        icon={command.icon}
+        href={command.href}
+        download={command.download}
+        onClick={
+          command.download === undefined
+            ? (event) => {
+                // an in-app route: the router navigates, the browser must not reload
+                event.preventDefault();
+                command.action();
+              }
+            : undefined
+        }
+      />
+    );
+  } else if (command.active !== undefined) {
+    button = (
+      <ToggleButton
+        appearance="subtle"
+        size="small"
+        className={styles.iconButton}
+        icon={command.icon}
+        checked={command.active}
+        onClick={command.action}
+      />
+    );
+  } else {
+    button = (
+      <Button
+        appearance="subtle"
+        size="small"
+        className={styles.iconButton}
+        icon={command.icon}
+        disabled={command.disabled}
+        onClick={command.action}
+      />
+    );
+  }
+  return (
+    <OverflowItem id={command.id} priority={command.priority} groupId={command.group}>
+      <span>
+        <Tooltip content={command.label} relationship="label" positioning="below">
+          {button}
+        </Tooltip>
+      </span>
+    </OverflowItem>
+  );
+}
+
+/** A command that did not fit inline, offered from the "⋯" menu by its full label. */
+function OverflowedCommand({ command }: { command: Command }) {
+  const isVisible = useIsOverflowItemVisible(command.id);
+  if (isVisible) {
+    return null;
+  }
+  return (
+    <MenuItem
+      icon={command.icon}
+      disabled={command.disabled}
+      onClick={command.action}
+      // a toggle stays a toggle in the menu
+      aria-checked={command.active}
+      role={command.active !== undefined ? "menuitemcheckbox" : undefined}
+    >
+      {command.label}
+    </MenuItem>
+  );
+}
+
+function OverflowMenu({ commands }: { commands: Command[] }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { ref, isOverflowing } = useOverflowMenu<HTMLButtonElement>();
+  if (!isOverflowing) {
+    return null;
+  }
+  return (
+    <Menu>
+      <MenuTrigger disableButtonEnhancement>
+        <Button
+          ref={ref}
+          appearance="subtle"
+          size="small"
+          className={styles.iconButton}
+          icon={<MoreHorizontal20Regular />}
+          aria-label={t("dao.moreControls")}
+        />
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          {commands.map((command) => (
+            <OverflowedCommand key={command.id} command={command} />
+          ))}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+}
+
+/**
+ * The viewer's own controls, one line always - real buttons whose accessible
+ * names double as tooltips, no library chrome. When the hosting pane is too
+ * narrow, the less essential commands collapse into a "⋯" menu (the mobile
+ * navigation pattern) instead of wrapping the bar into a second row; the page
+ * input, the settings panel, the controls help and the menu itself never
+ * collapse, so the reader always knows where they are.
+ */
+export default function ViewerToolbar({
+  pageCount,
+  currentIndex,
+  onGoTo,
+  onZoomIn,
+  onZoomOut,
+  onZoomFit,
+  onRotateLeft,
+  onRotateRight,
+  downloadUrl,
+  downloadName,
+  onCopyLink,
+  ownPageUrl,
+  fullscreen,
+  onToggleFullscreen,
+  navigatorShown,
+  onToggleNavigator,
+  viewportLocked,
+  onToggleViewportLock,
+  adjustments,
+  onAdjust,
+  pagingElsewhere = false,
+  className,
+}: ViewerToolbarProps) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  // one page has nowhere to turn to: no page controls, and no view to keep
+  // between pages
+  const hasPagesToTurn = pageCount > 1;
+  const pageCommands = usePageCommands(pageCount, currentIndex, onGoTo);
+  const pagingHere = hasPagesToTurn && !pagingElsewhere;
+  const commands: Command[] = [
+    ...(pagingHere ? pageCommands : []),
+    { id: "zoom-in", group: "zoom", priority: 80, label: t("dao.zoomIn"),
+      icon: <ZoomIn20Regular />, action: onZoomIn },
+    { id: "zoom-out", group: "zoom", priority: 80, label: t("dao.zoomOut"),
+      icon: <ZoomOut20Regular />, action: onZoomOut },
+    { id: "zoom-fit", group: "zoom", priority: 50, label: t("dao.zoomFit"),
+      icon: <ZoomFit20Regular />, action: onZoomFit },
+    { id: "rotate-left", group: "zoom", priority: 40, label: t("dao.rotateLeft"),
+      icon: <ArrowRotateCounterclockwise20Regular />, action: onRotateLeft },
+    { id: "rotate-right", group: "zoom", priority: 40, label: t("dao.rotateRight"),
+      icon: <ArrowRotateClockwise20Regular />, action: onRotateRight },
+    { id: "navigator", group: "view", priority: 35, label: t("dao.navigator"),
+      icon: <CompassNorthwest20Regular />, active: navigatorShown, action: onToggleNavigator },
+  ];
+  if (hasPagesToTurn) {
+    commands.push({
+      id: "lock", group: "view", priority: 35, label: t("dao.lockViewport"),
+      icon: viewportLocked ? <LockClosed20Regular /> : <LockOpen20Regular />,
+      active: viewportLocked, action: onToggleViewportLock,
+    });
+  }
+  if (downloadUrl !== undefined) {
+    commands.push({
+      id: "download", group: "actions", priority: 70, label: t("dao.download"),
+      icon: <ArrowDownload20Regular />, href: downloadUrl, download: downloadName ?? "",
+      // from the overflow menu the anchor is not rendered, so click one on the fly
+      action: () => {
+        const anchor = document.createElement("a");
+        anchor.href = downloadUrl;
+        anchor.download = downloadName ?? "";
+        anchor.click();
+      },
+    });
+  }
+  commands.push({
+    id: "copy-link", group: "actions", priority: 30, label: t("dao.copyLink"),
+    icon: <Share20Regular />, action: onCopyLink,
+  });
+  if (ownPageUrl !== undefined) {
+    commands.push({
+      id: "own-page", group: "actions", priority: 55, label: t("dao.openOwnPage"),
+      icon: <Open20Regular />, href: ownPageUrl, action: () => navigate(ownPageUrl),
+    });
+  }
+  if (fullscreen !== undefined && onToggleFullscreen !== undefined) {
+    // the browser's own fullscreen - the whole viewer, chrome and all, so the
+    // scan gets the screen; Escape leaves it, as the browser announces
+    commands.push({
+      id: "fullscreen", group: "actions", priority: 55,
+      label: t(fullscreen ? "dao.exitFullscreen" : "dao.fullscreen"),
+      icon: fullscreen ? <FullScreenMinimize20Regular /> : <FullScreenMaximize20Regular />,
+      active: fullscreen, action: onToggleFullscreen,
+    });
+  }
+
+  // every child the overflow manager should count must be a registered item:
+  // unregistered content is invisible to its math, which then never overflows
+  // and the clipped commands lose their menu. The page input and the settings
+  // panel are pinned - measured, never hidden.
+  const children: ReactElement[] = [];
+  for (const [index, command] of commands.entries()) {
+    const following = commands[index + 1];
+    const endsGroup = following !== undefined && following.group !== command.group;
+    children.push(<CommandButton key={command.id} command={command} />);
+    if (command.id === "prev") {
+      children.push(
+        <OverflowItem key="page" id="page" pinned>
+          <span>
+            <PageInput pageCount={pageCount} currentIndex={currentIndex} onGoTo={onGoTo} />
+          </span>
+        </OverflowItem>,
+      );
+    }
+    if (endsGroup) {
+      children.push(
+        <OverflowDivider key={`divider-${command.group}`} groupId={command.group}>
+          <div className={styles.divider} aria-hidden="true" />
+        </OverflowDivider>,
+      );
+    }
+  }
+  children.push(
+    <OverflowItem key="settings" id="settings" pinned>
+      <span>
+        <ImageSettings adjustments={adjustments} onAdjust={onAdjust} />
+      </span>
+    </OverflowItem>,
+    <OverflowItem key="help" id="help" pinned>
+      <span>
+        {/* the page controls are named here wherever they sit */}
+        <ControlsHelp commands={pagingHere || !hasPagesToTurn ? commands : [...pageCommands, ...commands]} />
+      </span>
+    </OverflowItem>,
+  );
+
+  return (
+    // the padding covers what the manager cannot measure: the column gaps and
+    // the bubble's own padding
+    <Overflow padding={72}>
+      <div className={styles.bar}>
+        <div role="toolbar" aria-label={t("dao.viewerControls")} className={mergeClasses(styles.group, className)}>
+          {children}
+          <OverflowMenu commands={commands} />
+        </div>
+      </div>
+    </Overflow>
+  );
+}

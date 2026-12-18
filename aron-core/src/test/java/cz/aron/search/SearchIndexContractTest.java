@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +16,7 @@ import cz.aron.search.relevance.RelevanceConfig;
 import cz.aron.search.relevance.RelevanceQueryPlanner;
 
 /**
- * Contract of the search port that EVERY adapter must fulfil (doc/search-port.md
+ * Contract of the search port that EVERY adapter must fulfil (doc-design/search-port.md
  * §3.5): the embedded Lucene adapter runs it in the default suite
  * (LuceneSearchIndexTest), the Elasticsearch adapter under the opt-in es-it
  * profile (*IT). Only behavior both engines share belongs here — engine
@@ -26,8 +25,8 @@ import cz.aron.search.relevance.RelevanceQueryPlanner;
  */
 public abstract class SearchIndexContractTest {
 
-	/** The fixtures mirror ApuDocumentBuilder; the test deployment runs the default search locale. */
-	protected static final ContentLocale CONTENT_LOCALE = new ContentLocale("cs-CZ");
+	/** The test deployment's search locale (fixtures come from {@link DocumentFixtures}). */
+	protected static final ContentLocale CONTENT_LOCALE = DocumentFixtures.CONTENT_LOCALE;
 
 	protected SearchIndex index;
 
@@ -50,7 +49,7 @@ public abstract class SearchIndexContractTest {
 	}
 
 	protected void indexApus(List<ApuDocument> documents) {
-		index.indexApus(documents);
+		assertThat(index.indexApus(documents)).as("documents the engine refused").isEmpty();
 		refreshAfterWrite();
 	}
 
@@ -59,8 +58,8 @@ public abstract class SearchIndexContractTest {
 		refreshAfterWrite();
 	}
 
-	protected void deleteApusBySource(long apuSourceId) {
-		index.deleteApusBySource(apuSourceId);
+	protected void deleteApus(String... uuids) {
+		index.deleteApus(List.of(uuids));
 		refreshAfterWrite();
 	}
 
@@ -70,20 +69,7 @@ public abstract class SearchIndexContractTest {
 
 	protected static ApuDocument doc(String uuid, String name, String type, long sourceId,
 			Map<String, List<Object>> values) {
-		var document = new ApuDocument();
-		document.setUuid(uuid);
-		document.setName(name);
-		document.setNameSort(CONTENT_LOCALE.sortKey(name));
-		// the fixture mirrors what ApuDocumentBuilder computes for real APUs
-		document.setNameExact(ApuDocumentBuilder.normalize(name));
-		document.setNameExactFolded(ApuDocumentBuilder.normalizeFolded(name));
-		if (name != null) {
-			document.getAllText().add(name);
-		}
-		document.setType(type);
-		document.setApuSourceId(sourceId);
-		document.getValues().putAll(values);
-		return document;
+		return DocumentFixtures.apu(uuid, name, type, sourceId, values);
 	}
 
 	/** Fixture with explicit allText entries (description-like searchable values). */
@@ -93,22 +79,20 @@ public abstract class SearchIndexContractTest {
 		return document;
 	}
 
-	/**
-	 * Fixture with variant name forms - mirrors what ApuDocumentBuilder computes
-	 * for items marked {@code nameVariant} (analyzed field, normalized exact
-	 * companions, plus the regular allText participation).
-	 */
+	/** Fixture with variant name forms - what the builder computes for {@code nameVariant} items. */
 	protected static ApuDocument docWithNameVariants(String uuid, String name, String... variants) {
 		var document = doc(uuid, name, 1, Map.of());
-		for (String variant : variants) {
-			document.getNameVariants().add(variant);
-			document.getNameVariantsExact().add(ApuDocumentBuilder.normalize(variant));
-			document.getNameVariantsExactFolded().add(ApuDocumentBuilder.normalizeFolded(variant));
-			document.getAllText().add(variant);
-		}
+		DocumentFixtures.addNameVariants(document, variants);
 		return document;
 	}
 
+	/**
+	 * A test's fixture ids. A number belongs to one test, or to one shared corpus
+	 * (the datings use 100-102) - never to two tests by accident. The index is
+	 * fresh per test, so reuse costs nothing today and is invisible; it is what
+	 * stops two tests from ever sharing an index, which on Elasticsearch is a
+	 * schema drop and create apiece.
+	 */
 	private static String uuid(int n) {
 		return UUID.nameUUIDFromBytes(("contract-" + n).getBytes()).toString();
 	}
@@ -136,7 +120,7 @@ public abstract class SearchIndexContractTest {
 		assertThat(index.search(ApuSearchQuery.fulltext("neexistuje")).total()).isZero();
 	}
 
-	// --- behavior specification (doc/search-relevance.md §5) -----------------
+	// --- behavior specification (doc-design/search-relevance.md §5) -----------------
 
 	@Test
 	void everyQueryWordMustMatchRegardlessOfOrder() {
@@ -298,13 +282,69 @@ public abstract class SearchIndexContractTest {
 	}
 
 	@Test
+	void pastedTextMatchesWholeWordsOnly() {
+		// B6/R-16: above six words the query is pasted text - a fragment no
+		// longer matches inside a word, and complete words keep matching
+		indexApus(List.of(doc(uuid(133), "Pardubice kostel kronika mesto zamek hrad vez", 1, Map.of())));
+
+		// six words: "pardub" still matches inside "Pardubice"
+		assertThat(index.search(ApuSearchQuery.fulltext("pardub kostel kronika mesto zamek hrad"))
+				.total()).isEqualTo(1);
+		// seven words: the fragment must match a whole word - it does not
+		assertThat(index.search(ApuSearchQuery.fulltext("pardub kostel kronika mesto zamek hrad vez"))
+				.total()).isZero();
+		// ...while the same seven complete words do
+		assertThat(index.search(ApuSearchQuery.fulltext("pardubice kostel kronika mesto zamek hrad vez"))
+				.total()).isEqualTo(1);
+	}
+
+	@Test
+	void inflectedFormsMatchAndTheNameBearerRanksFirst() {
+		// B15 (R-17): with a Czech content locale, a word matches its inflected
+		// forms in both directions - "hradu" finds "hrad" (which contains none
+		// of the query's trigrams) as well as "hrady"; the name bearer first
+		indexApus(List.of(
+				doc(uuid(134), "Hrad Pernštejn", 1, Map.of()),
+				docWithAllText(uuid(135), "Listina", "prodej a hrady roku 1588")));
+
+		assertThat(index.search(ApuSearchQuery.fulltext("hradu")).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(134), uuid(135));
+	}
+
+	@Test
+	void exactFormRanksAboveInflectedMatch() {
+		// B15 half two: stemming adds recall, never reorders - the record
+		// carrying the query's exact form outranks the stem-equal one
+		indexApus(List.of(
+				doc(uuid(136), "Hradu kronika", 1, Map.of()),
+				doc(uuid(137), "Hrad kronika", 1, Map.of())));
+
+		assertThat(index.search(ApuSearchQuery.fulltext("hradu kronika")).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(136), uuid(137));
+	}
+
+	@Test
+	void referenceLabelMatchesRankAboveContentMentions() {
+		// B8: a query matching a referenced record's name ranks above one merely
+		// mentioning the words - the combined refLabels field, one however many
+		// reference item types the display model declares (R-16)
+		var referring = doc(uuid(130), "Listina o prodeji", 1, Map.of());
+		DocumentFixtures.addRefLabel(referring, "REL~ENTITY", uuid(131), "Karel Novák");
+		indexApus(List.of(referring,
+				docWithAllText(uuid(132), "Zápisy města", "sepsal jistý Karel Novák")));
+
+		assertThat(index.search(ApuSearchQuery.fulltext("Karel Novák")).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(130), uuid(132));
+	}
+
+	@Test
 	void relaxedPlanMatchesAnyWord() {
 		// B7 (the port half; the automatic retry itself lives in the API layer)
 		indexApus(List.of(doc(uuid(72), "Kronika obce", 1, Map.of())));
 
 		var strict = ApuSearchQuery.fulltext("kronika neexistujici");
 		assertThat(index.search(strict).total()).isZero();
-		var relaxed = new ApuSearchQuery(null, strict.fulltext().relaxed(), List.of(), List.of(), Set.of(),
+		var relaxed = new ApuSearchQuery(null, strict.fulltext().relaxed(), List.of(), List.of(), List.of(),
 				0, 10, SortMode.RELEVANCE);
 		assertThat(index.search(relaxed).total()).isEqualTo(1);
 	}
@@ -317,6 +357,27 @@ public abstract class SearchIndexContractTest {
 		var all = index.search(ApuSearchQuery.matchAll(0, 10));
 		assertThat(all.total()).isEqualTo(1);
 		assertThat(all.hits().get(0).name()).isEqualTo("Replaced");
+	}
+
+	/**
+	 * A document the engine refuses for what it contains - here an exact value
+	 * longer than any engine indexes as one term - comes back with the engine's
+	 * reason; the documents beside it are written, and the index keeps what it
+	 * held for the refused one (bug 10409).
+	 */
+	@Test
+	void aRefusedDocumentIsReturnedAndTheOthersAreWritten() {
+		indexApus(List.of(doc(uuid(138), "Before the refusal", 1, Map.of())));
+
+		var rejected = index.indexApus(List.of(
+				doc(uuid(138), "Refused", 1, Map.of("LANG~CODE", List.of("x".repeat(40_000)))),
+				doc(uuid(139), "Written beside it", 1, Map.of())));
+		refreshAfterWrite();
+
+		assertThat(rejected).extracting(RejectedDocument::uuid).containsExactly(uuid(138));
+		assertThat(rejected.getFirst().reason()).isNotBlank();
+		assertThat(index.search(ApuSearchQuery.matchAll(0, 10)).hits()).extracting(ApuSearchResult.Hit::name)
+				.containsExactlyInAnyOrder("Before the refusal", "Written beside it");
 	}
 
 	@Test
@@ -347,7 +408,7 @@ public abstract class SearchIndexContractTest {
 				doc(uuid(7), "Popis B", "ARCH_DESC", 1, Map.of())));
 
 		var funds = index.search(
-				new ApuSearchQuery("FUND", null, List.of(), List.of(), Set.of(), 0, 10, SortMode.RELEVANCE));
+				new ApuSearchQuery("FUND", null, List.of(), List.of(), List.of(), 0, 10, SortMode.RELEVANCE));
 		assertThat(funds.total()).isEqualTo(1);
 		assertThat(funds.hits().get(0).uuid()).isEqualTo(uuid(6));
 	}
@@ -366,23 +427,37 @@ public abstract class SearchIndexContractTest {
 				.isZero();
 	}
 
-	@Test
-	void rangeFilterMatchesIntersectingIntervals() {
+	/**
+	 * The corpus every dating rule is told apart on: two records dated far apart,
+	 * one undated, and a language on each so another facet's filter has something
+	 * to act with. One corpus rather than five near-copies - the rules differ in
+	 * what they ask of it, not in the data, and on Elasticsearch each fixture
+	 * costs a schema of its own.
+	 */
+	private void indexDatingCorpus() {
 		indexApus(List.of(
-				doc(uuid(10), "Kniha 1800-1850", 1, Map.of(
+				doc(uuid(100), "Kniha 1800-1850", 1, Map.of(
+						"LANG~CODE", List.of("cze"),
 						"UNIT~DATE~L", List.of("1800-01-01T00:00:00"),
 						"UNIT~DATE~H", List.of("1850-12-31T23:59:59"))),
-				doc(uuid(11), "Kniha 1900-1910", 1, Map.of(
+				doc(uuid(101), "Kniha 1900-1910", 1, Map.of(
+						"LANG~CODE", List.of("cze"),
 						"UNIT~DATE~L", List.of("1900-01-01T00:00:00"),
-						"UNIT~DATE~H", List.of("1910-12-31T23:59:59")))));
+						"UNIT~DATE~H", List.of("1910-12-31T23:59:59"))),
+				doc(uuid(102), "Kniha bez datace", 1, Map.of("LANG~CODE", List.of("ger")))));
+	}
+
+	@Test
+	void rangeFilterMatchesIntersectingIntervals() {
+		indexDatingCorpus();
 
 		// [1840, 1899] intersects only the first interval
 		var range = index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE",
 				LocalDateTime.parse("1840-01-01T00:00:00"), LocalDateTime.parse("1899-12-31T23:59:59")))));
 		assertThat(range.total()).isEqualTo(1);
-		assertThat(range.hits().get(0).uuid()).isEqualTo(uuid(10));
+		assertThat(range.hits().get(0).uuid()).isEqualTo(uuid(100));
 
-		// open lower bound
+		// open lower bound - the undated record is still not in a dated range
 		var upTo1905 = index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE", null,
 				LocalDateTime.parse("1905-01-01T00:00:00")))));
 		assertThat(upTo1905.total()).isEqualTo(2);
@@ -404,7 +479,7 @@ public abstract class SearchIndexContractTest {
 				List.of(new FieldFilter.Values("LANG~CODE", List.of("cze"))),
 				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10),
 						ApuSearchQuery.BucketRequest.of("REL~ENTITY", 10)),
-				Set.of(), 0, 10, SortMode.RELEVANCE));
+				List.of(), 0, 10, SortMode.RELEVANCE));
 
 		// hits and total respect the filter
 		assertThat(result.total()).isEqualTo(2);
@@ -426,13 +501,13 @@ public abstract class SearchIndexContractTest {
 				doc(uuid(34), "Z5", 1, Map.of("LANG~CODE", List.of("lat")))));
 
 		var all = index.search(new ApuSearchQuery(null, null, List.of(),
-				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10)), Set.of(), 0, 0, SortMode.RELEVANCE));
+				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10)), List.of(), 0, 0, SortMode.RELEVANCE));
 		assertThat(all.buckets().get("LANG~CODE")).containsExactly(
 				new ApuSearchResult.Bucket("cze", 2), new ApuSearchResult.Bucket("ger", 2),
 				new ApuSearchResult.Bucket("lat", 1));
 
 		var capped = index.search(new ApuSearchQuery(null, null, List.of(),
-				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 2)), Set.of(), 0, 0, SortMode.RELEVANCE));
+				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 2)), List.of(), 0, 0, SortMode.RELEVANCE));
 		assertThat(capped.buckets().get("LANG~CODE")).containsExactly(
 				new ApuSearchResult.Bucket("cze", 2), new ApuSearchResult.Bucket("ger", 2));
 	}
@@ -450,12 +525,57 @@ public abstract class SearchIndexContractTest {
 		var result = index.search(new ApuSearchQuery(null, null,
 				List.of(new FieldFilter.Values("REL~ENTITY", List.of("apu-a"))),
 				List.of(new ApuSearchQuery.BucketRequest("REL~ENTITY~ID~LABEL", "REL~ENTITY", 10)),
-				Set.of(), 0, 10, SortMode.RELEVANCE));
+				List.of(), 0, 10, SortMode.RELEVANCE));
 
 		// hits respect the filter, the facet's own buckets ignore it
 		assertThat(result.total()).isEqualTo(1);
 		assertThat(result.buckets().get("REL~ENTITY~ID~LABEL")).containsExactlyInAnyOrder(
 				new ApuSearchResult.Bucket("apu-a|Novak", 1), new ApuSearchResult.Bucket("apu-b|Dvorak", 1));
+	}
+
+	@Test
+	void labelQuerySelectsTheMatchingRelationsBeforeTheCap() {
+		// the type-ahead of a reference facet: a description referencing two
+		// places, one of them matching what the reader typed, must offer that one
+		// only - and a rarely referenced match must survive the size cap that the
+		// frequent non-matching siblings would otherwise fill
+		var two = doc(uuid(38), "Matrika", 1, Map.of());
+		DocumentFixtures.addRefLabel(two, "REL~ENTITY", "apu-a", "Jičín");
+		DocumentFixtures.addRefLabel(two, "REL~ENTITY", "apu-b", "Praha");
+		var one = doc(uuid(39), "Listina", 1, Map.of());
+		DocumentFixtures.addRefLabel(one, "REL~ENTITY", "apu-b", "Praha");
+		var other = doc(uuid(40), "Kronika", 1, Map.of());
+		DocumentFixtures.addRefLabel(other, "REL~ENTITY", "apu-b", "Praha");
+		indexApus(List.of(two, one, other));
+
+		// the controller's shape: the document-level label filter narrows the
+		// candidates (the two-places record passes through Jičín), the label
+		// condition then decides per relation; size 1 would hold Praha (3) alone
+		// if the condition came after the cap
+		var typed = index.search(new ApuSearchQuery(null, null,
+				List.of(new FieldFilter.Text("REL~ENTITY~LABEL", "jic")),
+				List.of(new ApuSearchQuery.BucketRequest("REL~ENTITY~ID~LABEL", "REL~ENTITY", 1, "jic")),
+				List.of(), 0, 0, SortMode.RELEVANCE));
+		assertThat(typed.buckets().get("REL~ENTITY~ID~LABEL"))
+				.containsExactly(new ApuSearchResult.Bucket("apu-a|Jičín", 1));
+
+		// every word must match, the last as a prefix; the count is records
+		var prefix = index.search(new ApuSearchQuery(null, null, List.of(),
+				List.of(new ApuSearchQuery.BucketRequest("REL~ENTITY~ID~LABEL", "REL~ENTITY", 10, "Pra")),
+				List.of(), 0, 0, SortMode.RELEVANCE));
+		assertThat(prefix.buckets().get("REL~ENTITY~ID~LABEL"))
+				.containsExactly(new ApuSearchResult.Bucket("apu-b|Praha", 3));
+		var noMatch = index.search(new ApuSearchQuery(null, null, List.of(),
+				List.of(new ApuSearchQuery.BucketRequest("REL~ENTITY~ID~LABEL", "REL~ENTITY", 10, "Praha jic")),
+				List.of(), 0, 0, SortMode.RELEVANCE));
+		assertThat(noMatch.buckets().get("REL~ENTITY~ID~LABEL")).isEmpty();
+
+		// without the condition the buckets are what they always were
+		var all = index.search(new ApuSearchQuery(null, null, List.of(),
+				List.of(new ApuSearchQuery.BucketRequest("REL~ENTITY~ID~LABEL", "REL~ENTITY", 10)),
+				List.of(), 0, 0, SortMode.RELEVANCE));
+		assertThat(all.buckets().get("REL~ENTITY~ID~LABEL")).containsExactly(
+				new ApuSearchResult.Bucket("apu-b|Praha", 3), new ApuSearchResult.Bucket("apu-a|Jičín", 1));
 	}
 
 	@Test
@@ -472,7 +592,7 @@ public abstract class SearchIndexContractTest {
 
 		var result = index.search(new ApuSearchQuery(null, null,
 				List.of(new FieldFilter.Range("UNIT~DATE", LocalDateTime.parse("1890-01-01T00:00:00"), null)),
-				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10)), Set.of(), 0, 10, SortMode.RELEVANCE));
+				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10)), List.of(), 0, 10, SortMode.RELEVANCE));
 
 		// another facet's RANGE filter restricts both hits and buckets
 		assertThat(result.total()).isEqualTo(1);
@@ -481,33 +601,154 @@ public abstract class SearchIndexContractTest {
 	}
 
 	@Test
-	void datingBoundsFollowMultiSelectSemantics() {
-		indexApus(List.of(
-				doc(uuid(40), "Kniha A", 1, Map.of(
-						"LANG~CODE", List.of("cze"),
-						"UNIT~DATE~L", List.of("1800-01-01T00:00:00"),
-						"UNIT~DATE~H", List.of("1850-12-31T23:59:59"))),
-				doc(uuid(41), "Kniha B", 1, Map.of(
-						"LANG~CODE", List.of("cze"),
-						"UNIT~DATE~L", List.of("1900-01-01T00:00:00"),
-						"UNIT~DATE~H", List.of("1910-12-31T23:59:59"))),
-				doc(uuid(42), "Kniha C bez datace", 1, Map.of("LANG~CODE", List.of("ger")))));
+	void datingBoundsFollowMultiSelectSemanticsAndCountTheUndated() {
+		indexDatingCorpus();
 
-		// the facet's own RANGE filter is excluded from its bounds (the slider can widen)
+		// the facet's own RANGE filter is excluded from its bounds (the slider can
+		// widen), and so is it from the undated count - neither may move as the
+		// reader drags the slider
 		var withOwnRange = index.search(new ApuSearchQuery(null, null,
 				List.of(new FieldFilter.Range("UNIT~DATE", LocalDateTime.parse("1890-01-01T00:00:00"), null)),
-				List.of(), Set.of("UNIT~DATE"), 0, 0, SortMode.RELEVANCE));
+				List.of(), List.of(ApuSearchQuery.BoundsRequest.of("UNIT~DATE")), 0, 0, SortMode.RELEVANCE));
 		var bounds = withOwnRange.bounds().get("UNIT~DATE");
 		assertThat(bounds).isNotNull();
 		assertThat(atUtcYear(bounds.minMillis())).isEqualTo(1800);
 		assertThat(atUtcYear(bounds.maxMillis())).isEqualTo(1910);
+		assertThat(bounds.undatedCount()).isEqualTo(1);
 
-		// other facets' filters apply to the bounds
+		// unfiltered says the same, which is what "excluded" means
+		var unfiltered = index.search(new ApuSearchQuery(null, null, List.of(), List.of(),
+				List.of(ApuSearchQuery.BoundsRequest.of("UNIT~DATE")), 0, 0, SortMode.RELEVANCE))
+						.bounds().get("UNIT~DATE");
+		assertThat(atUtcYear(unfiltered.minMillis())).isEqualTo(1800);
+		assertThat(unfiltered.undatedCount()).isEqualTo(1);
+
+		// other facets' filters do apply: the only German record is the undated
+		// one, so nothing matching carries the dating and there are no bounds
 		var withOtherFilter = index.search(new ApuSearchQuery(null, null,
 				List.of(new FieldFilter.Values("LANG~CODE", List.of("ger"))),
-				List.of(), Set.of("UNIT~DATE"), 0, 0, SortMode.RELEVANCE));
-		// no matching document carries the dating - no bounds entry
+				List.of(), List.of(ApuSearchQuery.BoundsRequest.of("UNIT~DATE")), 0, 0, SortMode.RELEVANCE));
 		assertThat(withOtherFilter.bounds()).doesNotContainKey("UNIT~DATE");
+	}
+
+	@Test
+	void rangeFilterCanIncludeTheUndatedDocuments() {
+		indexDatingCorpus();
+
+		var from = LocalDateTime.parse("1805-01-01T00:00:00");
+		var to = LocalDateTime.parse("1852-12-31T23:59:59");
+
+		// strict by default: an undated record is not in 1805-1852
+		var strict = index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE", from, to))));
+		assertThat(strict.hits()).extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(100));
+
+		// including the undated adds exactly those, not the ones out of range
+		var lenient = index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE", from, to, true))));
+		assertThat(lenient.hits()).extracting(ApuSearchResult.Hit::uuid)
+				.containsExactlyInAnyOrder(uuid(100), uuid(102));
+	}
+
+	@Test
+	void aShortNameIsFoundByItself() {
+		// a fragment shorter than relevance.partialMinLength matches a whole word
+		// only, which is what lets a two-letter place name be searched for at all -
+		// Aš is a town, and there is nothing longer to type
+		indexApus(List.of(
+				doc(uuid(54), "Aš", 1, Map.of()),
+				doc(uuid(55), "Ašmakov", 1, Map.of())));
+
+		assertThat(index.search(ApuSearchQuery.fulltext("Aš")).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(54));
+		// and does not leak into every longer word containing it
+		assertThat(index.search(ApuSearchQuery.fulltext("aš")).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(54));
+	}
+
+	@Test
+	void aRangeMatchesTheDatingsThemselvesNotTheirHull() {
+		// two datings of one item type, far apart. Written as intervals because
+		// that is the only way to say "two datings" - bounds can only say one
+		indexApus(List.of(
+				doc(uuid(52), "Kniha 1800-1810 a 1900-1910", 1, Map.of("UNIT~DATE", List.of(
+						Map.of("gte", "1800-01-01T00:00:00", "lte", "1810-12-31T23:59:59"),
+						Map.of("gte", "1900-01-01T00:00:00", "lte", "1910-12-31T23:59:59"))))));
+
+		// the gap between them is not a period this record was ever assigned;
+		// matching its 1800-1910 hull would invent one
+		assertThat(index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE",
+				LocalDateTime.parse("1850-01-01T00:00:00"), LocalDateTime.parse("1860-12-31T23:59:59")))))
+				.total()).isZero();
+
+		// either dating itself matches
+		for (String year : List.of("1805", "1905")) {
+			var hit = index.search(query(null, List.of(new FieldFilter.Range("UNIT~DATE",
+					LocalDateTime.parse(year + "-01-01T00:00:00"),
+					LocalDateTime.parse(year + "-12-31T23:59:59")))));
+			assertThat(hit.hits()).as("dating covering %s", year)
+					.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(52));
+		}
+
+		// and the bounds a slider offers are still the hull - the span the
+		// matching records cover is what its two ends mean
+		var bounds = index.search(new ApuSearchQuery(null, null, List.of(), List.of(),
+				List.of(ApuSearchQuery.BoundsRequest.of("UNIT~DATE")), 0, 0, SortMode.RELEVANCE))
+						.bounds().get("UNIT~DATE");
+		assertThat(atUtcYear(bounds.minMillis())).isEqualTo(1800);
+		assertThat(atUtcYear(bounds.maxMillis())).isEqualTo(1910);
+	}
+
+	@Test
+	void aRangeSpanningItemTypesKeepsThemApart() {
+		// the built-in dating facet's case: one record dated 1850-1860 as a unit and
+		// 1600 for the original it copies. The record's own hull spans 1600-1860, so
+		// filtering on that would put this record in 1700; each item type's datings
+		// are matched on their own instead
+		indexApus(List.of(
+				doc(uuid(53), "Kniha s datací předlohy", 1, Map.of(
+						"UNIT~DATE", List.of(Map.of("gte", "1850-01-01T00:00:00", "lte", "1860-12-31T23:59:59")),
+						"DATE~OTHER", List.of(Map.of("gte", "1600-01-01T00:00:00", "lte", "1600-12-31T23:59:59"))))));
+
+		var everyDating = List.of("UNIT~DATE", "DATE~OTHER");
+		assertThat(index.search(query(null, List.of(new FieldFilter.Range(everyDating,
+				LocalDateTime.parse("1700-01-01T00:00:00"), LocalDateTime.parse("1700-12-31T23:59:59"), false))))
+				.total()).isZero();
+		// each of the two datings is found by the facet that spans both
+		for (String year : List.of("1600", "1855")) {
+			assertThat(index.search(query(null, List.of(new FieldFilter.Range(everyDating,
+					LocalDateTime.parse(year + "-01-01T00:00:00"),
+					LocalDateTime.parse(year + "-12-31T23:59:59"), false)))).hits())
+					.as("dating covering %s", year)
+					.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(53));
+		}
+	}
+
+	@Test
+	void anyDatingSpansEveryDatingItemType() {
+		indexApus(List.of(
+				doc(uuid(49), "Datovano jako UNIT~DATE", 1, Map.of(
+						"UNIT~DATE~L", List.of("1800-01-01T00:00:00"),
+						"UNIT~DATE~H", List.of("1810-12-31T23:59:59"))),
+				doc(uuid(50), "Datovano jako DATE~OTHER", 1, Map.of(
+						"DATE~OTHER~L", List.of("1900-01-01T00:00:00"),
+						"DATE~OTHER~H", List.of("1910-12-31T23:59:59"))),
+				doc(uuid(51), "Bez datace", 1, Map.of())));
+
+		// one facet dates records whose datings live in different item types - which
+		// is what a search spanning every record type needs. The fields are named
+		// here because they are resolved above the port, from the display model;
+		// ANY_DATING is the record-level hull and asks only for bounds
+		var range = index.search(query(null, List.of(new FieldFilter.Range(
+				List.of("UNIT~DATE", "DATE~OTHER"),
+				LocalDateTime.parse("1905-01-01T00:00:00"), LocalDateTime.parse("1906-01-01T00:00:00"), false))));
+		assertThat(range.hits()).extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(50));
+
+		var bounds = index.search(new ApuSearchQuery(null, null, List.of(), List.of(),
+				List.of(ApuSearchQuery.BoundsRequest.of(FieldFilter.ANY_DATING)), 0, 0, SortMode.RELEVANCE)).bounds()
+						.get(FieldFilter.ANY_DATING);
+		assertThat(bounds).isNotNull();
+		assertThat(atUtcYear(bounds.minMillis())).isEqualTo(1800);
+		assertThat(atUtcYear(bounds.maxMillis())).isEqualTo(1910);
+		assertThat(bounds.undatedCount()).isEqualTo(1);
 	}
 
 	private static int atUtcYear(long epochMillis) {
@@ -531,24 +772,12 @@ public abstract class SearchIndexContractTest {
 				docWithDates(uuid(82), "Nová", "1900-01-01T00:00:00", "1950-12-31T23:59:59"),
 				doc(uuid(83), "Bez datace", 1, Map.of())));
 
-		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
+		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
 				SortMode.DATE_ASC)).hits()).extracting(ApuSearchResult.Hit::uuid)
 				.containsExactly(uuid(81), uuid(80), uuid(82), uuid(83));
-		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
+		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
 				SortMode.DATE_DESC)).hits()).extracting(ApuSearchResult.Hit::uuid)
 				.containsExactly(uuid(82), uuid(80), uuid(81), uuid(83));
-	}
-
-	@Test
-	void nameDescReversesTheCzechOrder() {
-		indexApus(List.of(
-				doc(uuid(84), "Chalupa", 1, Map.of()),
-				doc(uuid(85), "Cibule", 1, Map.of()),
-				doc(uuid(86), "Hrad", 1, Map.of())));
-
-		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
-				SortMode.NAME_DESC)).hits()).extracting(ApuSearchResult.Hit::name)
-				.containsExactly("Chalupa", "Hrad", "Cibule");
 	}
 
 	@Test
@@ -558,24 +787,26 @@ public abstract class SearchIndexContractTest {
 		indexApus(uuids.stream().map(u -> doc(u, "Stejné jméno", 1, Map.<String, List<Object>>of())).toList());
 		java.util.Collections.sort(uuids);
 
-		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
+		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
 				SortMode.NAME)).hits()).extracting(ApuSearchResult.Hit::uuid)
 				.containsExactlyElementsOf(uuids);
 	}
 
 	@Test
-	void nameSortFollowsContentLocaleAlphabet() {
+	void nameSortFollowsContentLocaleAlphabetInBothDirections() {
 		indexApus(List.of(
 				doc(uuid(15), "Chalupa", 1, Map.of()),
 				doc(uuid(16), "Cibule", 1, Map.of()),
 				doc(uuid(17), "Hrad", 1, Map.of())));
 
-		var sorted = index
-				.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10, SortMode.NAME));
-
 		// the test deployment runs cs-CZ: c < h < ch
-		assertThat(sorted.hits()).extracting(ApuSearchResult.Hit::name)
+		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
+				SortMode.NAME)).hits()).extracting(ApuSearchResult.Hit::name)
 				.containsExactly("Cibule", "Hrad", "Chalupa");
+		// descending is that same alphabet read backwards, not a byte-order reversal
+		assertThat(index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
+				SortMode.NAME_DESC)).hits()).extracting(ApuSearchResult.Hit::name)
+				.containsExactly("Chalupa", "Hrad", "Cibule");
 	}
 
 	@Test
@@ -587,7 +818,7 @@ public abstract class SearchIndexContractTest {
 
 		var result = index.search(new ApuSearchQuery("ARCH_DESC", null,
 				List.of(new FieldFilter.Values("LANG~CODE", List.of("tc-cze"))),
-				List.of(), Set.of(), 0, 10, SortMode.RELEVANCE, null, true));
+				List.of(), List.of(), 0, 10, SortMode.RELEVANCE, null, true));
 
 		// hits and total respect the type restriction
 		assertThat(result.total()).isEqualTo(1);
@@ -598,21 +829,21 @@ public abstract class SearchIndexContractTest {
 				new ApuSearchResult.Bucket("ARCH_DESC", 1), new ApuSearchResult.Bucket("FUND", 1));
 
 		// not requested = not computed
-		assertThat(index.search(new ApuSearchQuery("ARCH_DESC", null, List.of(), List.of(), Set.of(),
+		assertThat(index.search(new ApuSearchQuery("ARCH_DESC", null, List.of(), List.of(), List.of(),
 				0, 10, SortMode.RELEVANCE)).typeCounts()).isEmpty();
 	}
 
+	/** Documents go by their ids; an unknown id is a no-op, other documents stay. */
 	@Test
-	void deleteBySourceRemovesOnlyThatSource() {
+	void deleteByUuidRemovesExactlyTheNamedDocuments() {
 		indexApus(List.of(
-				doc(uuid(18), "From source one", 1, Map.of()),
-				doc(uuid(19), "From source two", 2, Map.of())));
+				doc(uuid(940), "To be removed", 9, Map.of()),
+				doc(uuid(941), "To be kept", 9, Map.of())));
 
-		deleteApusBySource(1);
+		deleteApus(uuid(940), uuid(999));
 
 		var all = index.search(ApuSearchQuery.matchAll(0, 10));
-		assertThat(all.total()).isEqualTo(1);
-		assertThat(all.hits().get(0).uuid()).isEqualTo(uuid(19));
+		assertThat(all.hits()).extracting(ApuSearchResult.Hit::uuid).contains(uuid(941)).doesNotContain(uuid(940));
 	}
 
 	@Test
@@ -635,9 +866,9 @@ public abstract class SearchIndexContractTest {
 	@Test
 	void totalsAreExactUpToTheAccuracyLimitAndCappedAboveIt() {
 		indexApus(List.of(
-				doc(uuid(50), "Total one", 1, Map.of()),
-				doc(uuid(51), "Total two", 1, Map.of()),
-				doc(uuid(52), "Total three", 1, Map.of())));
+				doc(uuid(120), "Total one", 1, Map.of()),
+				doc(uuid(121), "Total two", 1, Map.of()),
+				doc(uuid(122), "Total three", 1, Map.of())));
 
 		// no limit = exact
 		var exact = index.search(ApuSearchQuery.matchAll(0, 10));
@@ -645,14 +876,14 @@ public abstract class SearchIndexContractTest {
 		assertThat(exact.totalRelation()).isEqualTo(ApuSearchResult.TotalRelation.EQ);
 
 		// limit above the hit count = still exact
-		var above = index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
+		var above = index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
 				SortMode.RELEVANCE, 10));
 		assertThat(above.total()).isEqualTo(3);
 		assertThat(above.totalRelation()).isEqualTo(ApuSearchResult.TotalRelation.EQ);
 
 		// limit below the hit count = deterministically (limit, GTE) on every
 		// engine, even when the engine happens to know the exact count
-		var capped = index.search(new ApuSearchQuery(null, null, List.of(), List.of(), Set.of(), 0, 10,
+		var capped = index.search(new ApuSearchQuery(null, null, List.of(), List.of(), List.of(), 0, 10,
 				SortMode.RELEVANCE, 2));
 		assertThat(capped.total()).isEqualTo(2);
 		assertThat(capped.totalRelation()).isEqualTo(ApuSearchResult.TotalRelation.GTE);
@@ -661,42 +892,39 @@ public abstract class SearchIndexContractTest {
 	}
 
 	@Test
-	void relationsAreAcceptedForIndexing() {
-		// the rels index is write-only within the application (see design Q3)
-		assertThatCode(() -> indexRelations(List.of(
-				new RelationDocument(uuid(1), "REL~DIRECT", uuid(2)))))
-				.doesNotThrowAnyException();
-	}
-
-
-	@Test
 	void relatedFilterMatchesEitherEndOfTheRelation() {
 		indexApus(List.of(
-				doc(uuid(80), "Referencing A", 1, Map.of("REL~ENTITY", List.of(uuid(82)))),
-				doc(uuid(81), "Referencing B", 1, Map.of("REL~ENTITY", List.of(uuid(82)))),
-				doc(uuid(82), "The entity", 1, Map.of("REL~ENTITY", List.of(uuid(84)))),
-				doc(uuid(83), "Points elsewhere", 1, Map.of("REL~ENTITY", List.of(uuid(84)))),
-				doc(uuid(84), "What the entity points at", 1, Map.of())));
+				doc(uuid(110), "Referencing A", 1, Map.of("REL~ENTITY", List.of(uuid(112)))),
+				doc(uuid(111), "Referencing B", 1, Map.of("REL~ENTITY", List.of(uuid(112)))),
+				doc(uuid(112), "The entity", 1, Map.of("REL~ENTITY", List.of(uuid(114)))),
+				doc(uuid(113), "Points elsewhere", 1, Map.of("REL~ENTITY", List.of(uuid(114)))),
+				doc(uuid(114), "What the entity points at", 1, Map.of())));
+
+		// the rels index is write-only within the application (see design Q3), so
+		// accepting the write is the whole of its contract
+		assertThatCode(() -> indexRelations(List.of(
+				new RelationDocument(uuid(110), "REL~DIRECT", uuid(112)))))
+				.doesNotThrowAnyException();
 
 		// incoming: whoever references the entity through a field in scope
 		assertThat(index.search(query(null, List.of(
-				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(82)), List.of())))).hits())
-				.extracting(ApuSearchResult.Hit::uuid).containsExactlyInAnyOrder(uuid(80), uuid(81));
+				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(112)), List.of())))).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactlyInAnyOrder(uuid(110), uuid(111));
 
 		// outgoing: the pre-resolved targets, matched on the document's own uuid
 		assertThat(index.search(query(null, List.of(
-				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(), List.of(uuid(84)))))).hits())
-				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(84));
+				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(), List.of(uuid(114)))))).hits())
+				.extracting(ApuSearchResult.Hit::uuid).containsExactly(uuid(114));
 
 		// both halves at once - one relation, either end of it
 		assertThat(index.search(query(null, List.of(
-				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(82)), List.of(uuid(84)))))).hits())
+				new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(112)), List.of(uuid(114)))))).hits())
 				.extracting(ApuSearchResult.Hit::uuid)
-				.containsExactlyInAnyOrder(uuid(80), uuid(81), uuid(84));
+				.containsExactlyInAnyOrder(uuid(110), uuid(111), uuid(114));
 
 		// a field outside the scope does not relate
 		assertThat(index.search(query(null, List.of(
-				new FieldFilter.Related(List.of("LANG~CODE"), List.of(uuid(82)), List.of()))))
+				new FieldFilter.Related(List.of("LANG~CODE"), List.of(uuid(112)), List.of()))))
 				.total()).isZero();
 
 		// nothing to relate to matches nothing (never everything)
@@ -707,16 +935,16 @@ public abstract class SearchIndexContractTest {
 	@Test
 	void relatedFilterNarrowsFacetBucketsToo() {
 		indexApus(List.of(
-				doc(uuid(85), "Czech, related", 1,
-						Map.of("LANG~CODE", List.of("cze"), "REL~ENTITY", List.of(uuid(88)))),
-				doc(uuid(86), "German, related", 1,
-						Map.of("LANG~CODE", List.of("ger"), "REL~ENTITY", List.of(uuid(88)))),
-				doc(uuid(87), "Latin, unrelated", 1, Map.of("LANG~CODE", List.of("lat")))));
+				doc(uuid(115), "Czech, related", 1,
+						Map.of("LANG~CODE", List.of("cze"), "REL~ENTITY", List.of(uuid(118)))),
+				doc(uuid(116), "German, related", 1,
+						Map.of("LANG~CODE", List.of("ger"), "REL~ENTITY", List.of(uuid(118)))),
+				doc(uuid(117), "Latin, unrelated", 1, Map.of("LANG~CODE", List.of("lat")))));
 
 		var result = index.search(new ApuSearchQuery(null, null,
-				List.of(new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(88)), List.of())),
+				List.of(new FieldFilter.Related(List.of("REL~ENTITY"), List.of(uuid(118)), List.of())),
 				List.of(ApuSearchQuery.BucketRequest.of("LANG~CODE", 10)),
-				Set.of(), 0, 10, SortMode.RELEVANCE));
+				List.of(), 0, 10, SortMode.RELEVANCE));
 
 		assertThat(result.total()).isEqualTo(2);
 		// a relation restriction is not a facet the reader can widen, so unlike a
@@ -728,7 +956,7 @@ public abstract class SearchIndexContractTest {
 	private static ApuSearchQuery query(String fulltext, List<FieldFilter> filters) {
 		return new ApuSearchQuery(null,
 				RelevanceQueryPlanner.plan(fulltext, RelevanceConfig.defaults()),
-				filters, List.of(), Set.of(), 0, 10, SortMode.RELEVANCE);
+				filters, List.of(), List.of(), 0, 10, SortMode.RELEVANCE);
 	}
 
 }

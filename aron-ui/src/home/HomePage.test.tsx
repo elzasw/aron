@@ -1,20 +1,21 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes, useLocation } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
 import {
   ApuType,
   FilterKind,
   type LinkTile,
+  MenuItemCode,
   type SearchTile,
   TileKind,
   TileStyle,
   type UiConfig,
   type ValuesFilter,
 } from "../api/generated";
-import i18n, { DEFAULT_LANGUAGE } from "../i18n";
 import HomePage from "../pages/HomePage";
 import { expectNoA11yViolations } from "../test/a11y";
+import { renderWithProviders } from "../test/render";
 
 // named rather than inlined: a tile sits in an Array<HomeTile> and a filter in
 // an Array<SearchFilter>, and a fresh literal of a subtype in either place trips
@@ -55,6 +56,7 @@ const config: UiConfig = {
   name: "Testovací portál",
   localizations: ["en"],
   menuItems: [],
+  citations: [],
   footerLinks: [],
   homePage: {
     groups: [
@@ -107,22 +109,16 @@ vi.mock("../api/client", () => ({
   uiApi: { uiGetConfig: (...args: unknown[]) => uiGetConfig(...(args as [])) },
 }));
 
+function Address() {
+  const location = useLocation();
+  return <div data-testid="address">{location.pathname + location.search}</div>;
+}
+
 function renderHome() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<HomePage />);
 }
 
 describe("HomePage", () => {
-  beforeEach(async () => {
-    await i18n.changeLanguage(DEFAULT_LANGUAGE);
-  });
-
   it("names each configured group and offers its tiles as links", async () => {
     renderHome();
 
@@ -168,6 +164,43 @@ describe("HomePage", () => {
 
     expect(await screen.findByRole("button", { name: "Search" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Mohlo by vás zajímat" })).toBeNull();
+  });
+
+  it("narrows the search to a section of the menu, and back to all of them", async () => {
+    uiGetConfig.mockImplementationOnce(() =>
+      Promise.resolve({
+        ...config,
+        menuItems: [
+          { code: MenuItemCode.Fund },
+          { code: MenuItemCode.ArchDesc },
+          { code: MenuItemCode.News },
+        ],
+      }),
+    );
+    renderWithProviders(
+      <Routes>
+        <Route index element={<HomePage />} />
+        <Route path="*" element={<Address />} />
+      </Routes>,
+    );
+
+    const types = await screen.findByRole("group", { name: "Change search type" });
+    // only the sections that are searches: news has nothing to look through
+    expect(within(types).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Archival fonds",
+      "Archival records",
+    ]);
+
+    const fonds = within(types).getByRole("button", { name: "Archival fonds" });
+    await userEvent.click(fonds);
+    expect(fonds.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(fonds);
+    expect(fonds.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("textbox", { name: "Search without a filter" })).toBeTruthy();
+
+    await userEvent.click(fonds);
+    await userEvent.type(screen.getByRole("textbox", { name: "Search in archival fonds" }), "Zámrsk{Enter}");
+    expect(screen.getByTestId("address").textContent).toBe("/fund?q=Z%C3%A1mrsk");
   });
 
   it("has no accessibility violations", async () => {

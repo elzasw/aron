@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
 		<groupId>com.lightcomp</groupId>
 		<artifactId>aron</artifactId>
-		<version>2.0.0-RC-2-SNAPSHOT</version>
+		<version>2.0.0-SNAPSHOT</version>
 	</parent>
 	<artifactId>aron-bundle</artifactId>
 	<packaging>pom</packaging>
-	<name>ARON 2 Bundle</name>
+	<name>ARON Bundle</name>
 	<description>Assembles target/aron-&lt;version&gt;.zip - the executable jar, the
 		default configuration and an installation readme. The only artifact a release
 		publishes; packaging is pom so the zip is the module's own artifact (Elza/CAM

@@ -16,7 +16,7 @@ import cz.aron.search.es.ElasticsearchSearchIndex;
 
 /**
  * Runs the port contract against a REAL Elasticsearch - the fidelity anchor of
- * the in-memory adapter (doc/search-port.md §3.7). Opt-in: activated by the
+ * the in-memory adapter (doc-design/search-port.md §3.7). Opt-in: activated by the
  * {@code es-it} Maven profile, which starts the official ES distribution as a
  * local process on port 19200 (no local installation, no Docker - see
  * README.md, "Optional Elasticsearch integration tests").

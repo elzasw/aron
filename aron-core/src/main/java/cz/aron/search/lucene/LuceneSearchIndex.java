@@ -26,6 +26,7 @@ import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.LongPoint;
+import org.apache.lucene.document.LongRange;
 import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.SortedNumericDocValuesField;
 import org.apache.lucene.document.StringField;
@@ -54,6 +55,7 @@ import org.apache.lucene.search.SortedNumericSortField;
 import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.store.AlreadyClosedException;
 import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
@@ -66,16 +68,20 @@ import cz.aron.domain.DataType;
 import cz.aron.domain.types.TypesHolder;
 import cz.aron.domain.types.dto.ItemType;
 import cz.aron.search.ApuDocument;
+import cz.aron.search.ContentLocale;
+import cz.aron.search.Stemmers;
 import cz.aron.search.ApuSearchQuery;
 import cz.aron.search.ApuSearchResult;
 import cz.aron.search.FieldFilter;
+import cz.aron.search.RejectedDocument;
 import cz.aron.search.RelationDocument;
 import cz.aron.search.SearchIndex;
+import cz.aron.search.SearchIndexUnavailableException;
 import cz.aron.search.relevance.RelevancePlan;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Embedded Lucene adapter of the search port (doc/search-port.md): a supported
+ * Embedded Lucene adapter of the search port (doc-design/search-port.md): a supported
  * engine for small/ES-less deployments, and the engine of tests and dev mode.
  * Elasticsearch is Lucene inside, so analysis behavior (tokenization, lowercase,
  * ASCII folding) matches the production ES adapter by construction rather than
@@ -107,9 +113,12 @@ public class LuceneSearchIndex implements SearchIndex {
 	 * committed under a different version reports no stored CRC, so the startup
 	 * bootstrap rebuilds and reindexes it.
 	 */
-	private static final String LAYOUT_VERSION = "6";
+	private static final String LAYOUT_VERSION = "9";
 
 	private final Analyzer foldingAnalyzer = new FoldingAnalyzer();
+
+	/** Stemming chain of the content locale ({@code Stemmers.analyzer}); {@code null} = no stemmer. */
+	private final Analyzer stemmingAnalyzer;
 
 	private final TypesHolder typesHolder;
 
@@ -136,7 +145,7 @@ public class LuceneSearchIndex implements SearchIndex {
 		@Override
 		public int getPositionIncrementGap(String fieldName) {
 			// ES's default gap for multi-valued text: phrases never match across
-			// two values of allText (doc/search-relevance.md §4.1)
+			// two values of allText (doc-design/search-relevance.md §4.1)
 			return 100;
 		}
 	}
@@ -162,14 +171,24 @@ public class LuceneSearchIndex implements SearchIndex {
 		}
 	}
 
-	/** Per-field routing: the gram fields run the trigram chain, everything else the folding chain. */
-	private final Analyzer fieldAnalyzer = new PerFieldAnalyzerWrapper(foldingAnalyzer, Map.of(
-			"allTextGrams", new GramAnalyzer(),
-			"nameGrams", new GramAnalyzer(),
-			"nameVariantsGrams", new GramAnalyzer()));
+	/** Fields of the stemming chain - the inflection-aware companions (R-17). */
+	private static final Set<String> STEMMED_FIELDS = Set.of("allTextStemmed", "nameStemmed", "nameVariantsStemmed");
 
-	public LuceneSearchIndex(TypesHolder typesHolder, @Value("${search.lucene.path:}") String path) {
+	/** Per-field routing: gram fields run the trigram chain, stemmed fields the stemming one, the rest folding. */
+	private final Analyzer fieldAnalyzer;
+
+	public LuceneSearchIndex(TypesHolder typesHolder, ContentLocale contentLocale,
+			@Value("${search.lucene.path:}") String path) {
 		this.typesHolder = typesHolder;
+		this.stemmingAnalyzer = Stemmers.analyzer(contentLocale.getLocale());
+		var perField = new HashMap<String, Analyzer>(Map.of(
+				"allTextGrams", new GramAnalyzer(),
+				"nameGrams", new GramAnalyzer(),
+				"nameVariantsGrams", new GramAnalyzer()));
+		if (stemmingAnalyzer != null) {
+			STEMMED_FIELDS.forEach(field -> perField.put(field, stemmingAnalyzer));
+		}
+		this.fieldAnalyzer = new PerFieldAnalyzerWrapper(foldingAnalyzer, perField);
 		try {
 			if (path == null || path.isBlank()) {
 				apuDirectory = new ByteBuffersDirectory();
@@ -248,15 +267,24 @@ public class LuceneSearchIndex implements SearchIndex {
 	// --- write side ---------------------------------------------------------
 
 	@Override
-	public void indexApus(Collection<ApuDocument> documents) {
+	public List<RejectedDocument> indexApus(Collection<ApuDocument> documents) {
+		var rejected = new ArrayList<RejectedDocument>();
 		try {
 			for (var document : documents) {
-				apuWriter.updateDocument(new Term("uuid", document.getUuid()), toLuceneDocument(document));
+				try {
+					apuWriter.updateDocument(new Term("uuid", document.getUuid()), toLuceneDocument(document));
+				} catch (IllegalArgumentException e) {
+					// the document's own fault (an immense term, an inconsistent field): Lucene drops
+					// that document, keeps the one it replaced, and the writer goes on
+					rejected.add(new RejectedDocument(document.getUuid(), e.getMessage()));
+				}
 			}
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+			commitAndRefresh();
+		} catch (IOException | UncheckedIOException | AlreadyClosedException e) {
+			// the writer's own trouble - a full disk, a writer closed by an earlier fatal error
+			throw new SearchIndexUnavailableException("The embedded index cannot be written: " + e.getMessage(), e);
 		}
-		commitAndRefresh();
+		return rejected;
 	}
 
 	@Override
@@ -276,9 +304,12 @@ public class LuceneSearchIndex implements SearchIndex {
 	}
 
 	@Override
-	public void deleteApusBySource(long apuSourceId) {
+	public void deleteApus(Collection<String> uuids) {
+		if (uuids.isEmpty()) {
+			return;
+		}
 		try {
-			apuWriter.deleteDocuments(LongPoint.newExactQuery("apuSourceId", apuSourceId));
+			apuWriter.deleteDocuments(uuids.stream().map(uuid -> new Term("uuid", uuid)).toArray(Term[]::new));
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
@@ -295,7 +326,7 @@ public class LuceneSearchIndex implements SearchIndex {
 				// mainQuery excludes the apuType restriction, so the typeCounts
 				// enumeration can ignore it; hits/buckets/bounds add it back
 				Query mainQuery = buildMainQuery(query);
-				Query fullQuery = withApuType(withFacetFilters(mainQuery, query.filters(), null), query.apuType());
+				Query fullQuery = withApuType(withFacetFilters(mainQuery, query.filters(), List.of()), query.apuType());
 				long exactTotal = searcher.count(fullQuery);
 				var hits = new ArrayList<ApuSearchResult.Hit>();
 				if (exactTotal > query.from() && query.size() > 0) {
@@ -327,7 +358,7 @@ public class LuceneSearchIndex implements SearchIndex {
 	/**
 	 * Full deterministic sort chain of a mode: primary key, then nameSort, then
 	 * the uuid tie-break; documents without the sorted value (no name, no
-	 * dating) sort last in either direction (doc/search-relevance.md §4.4).
+	 * dating) sort last in either direction (doc-design/search-relevance.md §4.4).
 	 */
 	private static Sort sortFor(ApuSearchQuery.SortMode mode) {
 		var uuid = new SortField("uuid", SortField.Type.STRING);
@@ -361,6 +392,12 @@ public class LuceneSearchIndex implements SearchIndex {
 	 * count descending (ties by value) and capped by the requested size. Cost
 	 * grows with term cardinality - fine for the embedded scale this adapter
 	 * targets.
+	 *
+	 * <p>A label condition ({@link ApuSearchQuery.BucketRequest#labelQuery}) is
+	 * tested on the label half of each {@code uuid|label} term BEFORE the term
+	 * is counted - the order {@link LuceneOldApiSearch#relScope} uses for the old
+	 * UI's nested autocomplete: only the matching terms cost a count query, and
+	 * the match decides per relation (per term), never per record.
 	 */
 	private Map<String, List<ApuSearchResult.Bucket>> countBuckets(IndexSearcher searcher, ApuSearchQuery query,
 			Query mainQuery) throws IOException {
@@ -369,8 +406,9 @@ public class LuceneSearchIndex implements SearchIndex {
 		}
 		var result = new HashMap<String, List<ApuSearchResult.Bucket>>();
 		for (ApuSearchQuery.BucketRequest bucket : query.buckets()) {
-			Query base = withApuType(withFacetFilters(mainQuery, query.filters(), bucket.filterField()),
+			Query base = withApuType(withFacetFilters(mainQuery, query.filters(), List.of(bucket.filterField())),
 					query.apuType());
+			List<String> labelTokens = bucket.labelQuery() != null ? analyze(bucket.labelQuery()) : null;
 			var buckets = new ArrayList<ApuSearchResult.Bucket>();
 			Terms terms = MultiTerms.getTerms(searcher.getIndexReader(), bucket.bucketField());
 			if (terms != null) {
@@ -378,6 +416,9 @@ public class LuceneSearchIndex implements SearchIndex {
 				BytesRef term;
 				while ((term = iterator.next()) != null) {
 					String value = term.utf8ToString();
+					if (labelTokens != null && !labelMatches(labelTokens, value)) {
+						continue;
+					}
 					long count = searcher.count(new BooleanQuery.Builder()
 							.add(base, Occur.MUST)
 							.add(new TermQuery(new Term(bucket.bucketField(), value)), Occur.FILTER)
@@ -396,19 +437,51 @@ public class LuceneSearchIndex implements SearchIndex {
 		return result;
 	}
 
-	/** Dating bounds per requested UNITDATE field: min of {@code ~L}, max of {@code ~H} (doc-values). */
+	/**
+	 * Lower/upper bound field of a dating field: the document-level hull for
+	 * {@link FieldFilter#ANY_DATING}, the item type's own {@code ~L}/{@code ~H}
+	 * otherwise. The ES adapter maps the same two names, so a Range filter and a
+	 * bounds request mean the same thing on both engines.
+	 */
+	private static String boundField(String field, boolean upper) {
+		if (FieldFilter.ANY_DATING.equals(field)) {
+			return upper ? "dateH" : "dateL";
+		}
+		return field + (upper ? "~H" : "~L");
+	}
+
+	/**
+	 * Matches the documents carrying a dating of that item type. Asked of the
+	 * bound field rather than of the intervals, so that "undated" means the same
+	 * here as in the count the reader is shown beside the slider.
+	 */
+	private static Query datedQuery(String field) {
+		return LongPoint.newRangeQuery(boundField(field, false), Long.MIN_VALUE, Long.MAX_VALUE);
+	}
+
+	/**
+	 * Dating bounds per requested UNITDATE field: min of the lower bound, max of
+	 * the upper one (doc-values), plus how many of the same documents carry no
+	 * such dating - two more counts, cheap on an embedded index.
+	 */
 	private Map<String, ApuSearchResult.Bounds> computeBounds(IndexSearcher searcher, ApuSearchQuery query,
 			Query mainQuery) throws IOException {
-		if (query.boundsFields().isEmpty()) {
+		if (query.bounds().isEmpty()) {
 			return Map.of();
 		}
 		var result = new HashMap<String, ApuSearchResult.Bounds>();
-		for (String field : query.boundsFields()) {
-			Query base = withApuType(withFacetFilters(mainQuery, query.filters(), field), query.apuType());
-			Long min = minMaxMillis(searcher, base, field + "~L", false);
-			Long max = minMaxMillis(searcher, base, field + "~H", true);
+		for (var request : query.bounds()) {
+			String field = request.boundsField();
+			Query base = withApuType(withFacetFilters(mainQuery, query.filters(), request.filterFields()),
+					query.apuType());
+			Long min = minMaxMillis(searcher, base, boundField(field, false), false);
+			Long max = minMaxMillis(searcher, base, boundField(field, true), true);
 			if (min != null && max != null) {
-				result.put(field, new ApuSearchResult.Bounds(min, max));
+				long undated = searcher.count(base) - searcher.count(new BooleanQuery.Builder()
+						.add(base, Occur.MUST)
+						.add(datedQuery(field), Occur.FILTER)
+						.build());
+				result.put(field, new ApuSearchResult.Bounds(min, max, undated));
 			}
 		}
 		return result;
@@ -441,8 +514,8 @@ public class LuceneSearchIndex implements SearchIndex {
 			// the gate decides WHAT matches - filter context, no score pollution;
 			// scores come exclusively from the weighted tiers (R-9)
 			var gate = new BooleanQuery.Builder();
-			for (RelevancePlan.Clause clause : plan.gate()) {
-				gate.add(clauseQuery(clause, false), Occur.SHOULD);
+			for (RelevancePlan.GateClause slot : plan.gate()) {
+				gate.add(gateSlotQuery(slot), Occur.SHOULD);
 			}
 			gate.setMinimumNumberShouldMatch(plan.minimumShouldMatch());
 			root.add(gate.build(), Occur.FILTER);
@@ -503,16 +576,19 @@ public class LuceneSearchIndex implements SearchIndex {
 	}
 
 	/**
-	 * Matching documents per APU type - fulltext and all facet filters apply,
-	 * the query's own apuType restriction does not (the user can switch
-	 * sections). Ordered by count descending, ties by type.
+	 * Matching documents per APU type - fulltext and the other facet filters
+	 * apply; neither the query's own apuType restriction (the user can switch
+	 * sections) nor a filter on the type field itself does, so the built-in type
+	 * facet is offered under the same multi-select rule as every other facet:
+	 * a selected type never hides the alternatives to it.
+	 * Ordered by count descending, ties by type.
 	 */
 	private List<ApuSearchResult.Bucket> countTypes(IndexSearcher searcher, ApuSearchQuery query, Query mainQuery)
 			throws IOException {
 		if (!query.typeCounts()) {
 			return List.of();
 		}
-		Query base = withFacetFilters(mainQuery, query.filters(), null);
+		Query base = withFacetFilters(mainQuery, query.filters(), List.of("type"));
 		var counts = new ArrayList<ApuSearchResult.Bucket>();
 		Terms terms = MultiTerms.getTerms(searcher.getIndexReader(), "type");
 		if (terms != null) {
@@ -534,7 +610,20 @@ public class LuceneSearchIndex implements SearchIndex {
 		return counts;
 	}
 
-	/** Mechanical translation of one planned clause (doc/search-relevance.md §4.7). */
+	/** One gate slot: its only alternative directly, several as an any-of query. */
+	private Query gateSlotQuery(RelevancePlan.GateClause slot) throws IOException {
+		if (slot.anyOf().size() == 1) {
+			return clauseQuery(slot.anyOf().get(0), false);
+		}
+		var any = new BooleanQuery.Builder();
+		for (RelevancePlan.Clause clause : slot.anyOf()) {
+			any.add(clauseQuery(clause, false), Occur.SHOULD);
+		}
+		any.setMinimumNumberShouldMatch(1);
+		return any.build();
+	}
+
+	/** Mechanical translation of one planned clause (doc-design/search-relevance.md §4.7). */
 	private Query clauseQuery(RelevancePlan.Clause clause, boolean boosted) throws IOException {
 		Query query = switch (clause.kind()) {
 			case TERM -> new TermQuery(new Term(clause.field(), clause.text()));
@@ -549,17 +638,18 @@ public class LuceneSearchIndex implements SearchIndex {
 	/** Consecutive analyzed tokens; the analyzer matches the indexed chain. */
 	private Query phraseQuery(String field, String text) throws IOException {
 		var builder = new PhraseQuery.Builder();
-		for (String token : analyze(text)) {
+		for (String token : analyze(field, text)) {
 			builder.add(new Term(field, token));
 		}
 		return builder.build();
 	}
 
 	// gram-field clauses arrive PRE-SPLIT into trigrams from the planner, so the
-	// plain folding chain is right for the query side of every field
+	// plain folding chain is right for their query side; stemmed fields analyze
+	// with their own chain (the ES analog: the field's search analyzer)
 	private Query termsQuery(String field, String text, Occur occur) throws IOException {
 		var bool = new BooleanQuery.Builder();
-		for (String token : analyze(text)) {
+		for (String token : analyze(field, text)) {
 			bool.add(new TermQuery(new Term(field, token)), occur);
 		}
 		return bool.build();
@@ -588,28 +678,25 @@ public class LuceneSearchIndex implements SearchIndex {
 	/**
 	 * Adds the facet filters (Values, Range) except those on the excluded field
 	 * (multi-select semantics); a Values filter is an OR over its values, a Range
-	 * filter an interval intersection over the {@code ~L}/{@code ~H} bound fields
+	 * filter an interval intersection over the field's bound fields
 	 * (engine-shared logic).
 	 */
-	private static Query withFacetFilters(Query base, List<FieldFilter> filters, String excludedField) {
+	private static Query withFacetFilters(Query base, List<FieldFilter> filters, List<String> excludedFields) {
 		var root = new BooleanQuery.Builder().add(base, Occur.MUST);
 		boolean any = false;
 		for (FieldFilter filter : filters) {
-			if (filter instanceof FieldFilter.Values values && !values.field().equals(excludedField)) {
+			if (filter instanceof FieldFilter.Values values && !excludedFields.contains(values.field())) {
 				var or = new BooleanQuery.Builder();
 				values.values().forEach(v -> or.add(new TermQuery(new Term(values.field(), v)), Occur.SHOULD));
 				or.setMinimumNumberShouldMatch(1);
 				root.add(or.build(), Occur.FILTER);
 				any = true;
-			} else if (filter instanceof FieldFilter.Range range && !range.field().equals(excludedField)) {
-				if (range.to() != null) {
-					root.add(LongPoint.newRangeQuery(range.field() + "~L", Long.MIN_VALUE, toEpochMillis(range.to())),
+			} else if (filter instanceof FieldFilter.Range range
+					&& excludedFields.stream().noneMatch(range.fields()::contains)) {
+				Query intersection = intersectionQuery(range);
+				if (intersection != null) {
+					root.add(range.includeUndated() ? orUndated(range.fields(), intersection) : intersection,
 							Occur.FILTER);
-					any = true;
-				}
-				if (range.from() != null) {
-					root.add(LongPoint.newRangeQuery(range.field() + "~H", toEpochMillis(range.from()),
-							Long.MAX_VALUE), Occur.FILTER);
 					any = true;
 				}
 			}
@@ -617,10 +704,101 @@ public class LuceneSearchIndex implements SearchIndex {
 		return any ? root.build() : base;
 	}
 
+	/**
+	 * A dating of any of the fields overlapping the range; {@code null} when both
+	 * bounds are open and there is nothing to ask.
+	 */
+	private static Query intersectionQuery(FieldFilter.Range range) {
+		if (range.from() == null && range.to() == null) {
+			return null;
+		}
+		long from = range.from() != null ? toEpochMillis(range.from()) : Long.MIN_VALUE;
+		long to = range.to() != null ? toEpochMillis(range.to()) : Long.MAX_VALUE;
+		return anyOf(range.fields(), field -> intervalQuery(field, from, to));
+	}
+
+	/** A dating of that item type overlapping [from, to] - see {@code addInterval}. */
+	static Query intervalQuery(String field, long from, long to) {
+		return LongRange.newIntersectsQuery(field, new long[] { from }, new long[] { to });
+	}
+
+	/**
+	 * The intersection, or a document carrying no such dating at all - what
+	 * {@code includeUndated} asks for.
+	 */
+	private static Query orUndated(List<String> fields, Query intersection) {
+		return new BooleanQuery.Builder()
+				.add(intersection, Occur.SHOULD)
+				.add(new BooleanQuery.Builder()
+						.add(new MatchAllDocsQuery(), Occur.MUST)
+						.add(anyOf(fields, LuceneSearchIndex::datedQuery), Occur.MUST_NOT)
+						.build(), Occur.SHOULD)
+				.setMinimumNumberShouldMatch(1)
+				.build();
+	}
+
+	/** OR over the fields, so one facet can span several dating item types. */
+	private static Query anyOf(List<String> fields, java.util.function.Function<String, Query> of) {
+		if (fields.size() == 1) {
+			return of.apply(fields.get(0));
+		}
+		var bool = new BooleanQuery.Builder().setMinimumNumberShouldMatch(1);
+		fields.forEach(field -> bool.add(of.apply(field), Occur.SHOULD));
+		return bool.build();
+	}
+
+	/**
+	 * The label condition of a bucket request on one {@code uuid|label} term: the
+	 * half after the separator, matched like {@link #allWordsLastPrefixQuery}. A
+	 * term without a separator carries no label and never matches - the same
+	 * answer Elasticsearch gives, where such a value has no nested relation.
+	 */
+	private boolean labelMatches(List<String> labelTokens, String idLabel) throws IOException {
+		int separator = idLabel.indexOf('|');
+		return separator >= 0 && matchesAllWordsLastPrefix(labelTokens, idLabel.substring(separator + 1));
+	}
+
+	/**
+	 * The Java side of {@link #allWordsLastPrefixQuery}: every analyzed word of
+	 * the query present in the analyzed value, the last one as a prefix. No word
+	 * matches nothing, as an empty query does on either engine - which is why a
+	 * reference facet's autocomplete offers its options only once the reader
+	 * types. Shared with {@link LuceneOldApiSearch} (the old API's FTXF filter
+	 * on a reconstructed relation).
+	 */
+	boolean matchesAllWordsLastPrefix(List<String> tokens, String value) throws IOException {
+		if (tokens.isEmpty()) {
+			return false;
+		}
+		List<String> valueTokens = analyze(value);
+		for (int i = 0; i < tokens.size(); i++) {
+			String token = tokens.get(i);
+			boolean found = i == tokens.size() - 1
+					? valueTokens.stream().anyMatch(valueToken -> valueToken.startsWith(token))
+					: valueTokens.contains(token);
+			if (!found) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Runs the folding analysis chain; shared with {@link LuceneOldApiSearch}. */
 	List<String> analyze(String text) throws IOException {
+		return analyze(foldingAnalyzer, "name", text);
+	}
+
+	/** Query-side analysis for one field: stemmed fields run their own chain. */
+	private List<String> analyze(String field, String text) throws IOException {
+		Analyzer analyzer = stemmingAnalyzer != null && STEMMED_FIELDS.contains(field)
+				? stemmingAnalyzer
+				: foldingAnalyzer;
+		return analyze(analyzer, field, text);
+	}
+
+	private static List<String> analyze(Analyzer analyzer, String field, String text) throws IOException {
 		var tokens = new ArrayList<String>();
-		try (TokenStream stream = foldingAnalyzer.tokenStream("name", text)) {
+		try (TokenStream stream = analyzer.tokenStream(field, text)) {
 			var term = stream.addAttribute(CharTermAttribute.class);
 			stream.reset();
 			while (stream.incrementToken()) {
@@ -666,6 +844,22 @@ public class LuceneSearchIndex implements SearchIndex {
 		for (String variant : apuDocument.getNameVariants()) {
 			doc.add(new TextField("nameVariants", variant, Field.Store.NO));
 		}
+		// combined reference-labels scoring field: one field for every ~LABEL value
+		for (String label : apuDocument.getRefLabels()) {
+			doc.add(new TextField("refLabels", label, Field.Store.NO));
+		}
+		// inflection-aware companions (R-17): same sources, the stemming chain
+		if (stemmingAnalyzer != null) {
+			for (String text : apuDocument.getAllText()) {
+				doc.add(new TextField("allTextStemmed", text, Field.Store.NO));
+			}
+			if (apuDocument.getName() != null) {
+				doc.add(new TextField("nameStemmed", apuDocument.getName(), Field.Store.NO));
+			}
+			for (String variant : apuDocument.getNameVariants()) {
+				doc.add(new TextField("nameVariantsStemmed", variant, Field.Store.NO));
+			}
+		}
 		// substring-match companions: same sources, the trigram analyzer (R-15)
 		for (String text : apuDocument.getAllText()) {
 			doc.add(new TextField("allTextGrams", text, Field.Store.NO));
@@ -688,8 +882,9 @@ public class LuceneSearchIndex implements SearchIndex {
 			for (Object value : entry.getValue()) {
 				if (value instanceof String || value instanceof Number) {
 					addValueField(doc, entry.getKey(), String.valueOf(value));
+				} else if (value instanceof Map<?, ?> interval) {
+					addInterval(doc, entry.getKey(), interval);
 				}
-				// UNITDATE range maps are represented by their ~L/~H bound entries
 			}
 		}
 		return doc;
@@ -714,13 +909,58 @@ public class LuceneSearchIndex implements SearchIndex {
 				// not a date bound - fall through to the exact term
 			}
 		}
-		ItemType itemType = typesHolder.getItemTypeForCode(field);
-		boolean analyzed = (itemType != null && itemType.getType() == DataType.STRING)
-				|| (field.endsWith("~LABEL") && !field.endsWith("~ID~LABEL"));
-		if (analyzed) {
+		if (isAnalyzedField(field)) {
 			doc.add(new TextField(field, value, Field.Store.NO));
 		} else {
 			doc.add(new StringField(field, value, Field.Store.NO));
+		}
+	}
+
+	/**
+	 * Whether a field holds analyzed text - STRING item fields, the APU_REF
+	 * {@code ~LABEL} companions and the fixed textual fields - rather than one
+	 * exact term. A query whose meaning depends on it (the old API's CONTAINS
+	 * pattern, which is matched against terms) reads it here, so the index and
+	 * the query side cannot disagree about what a term is.
+	 */
+	boolean isAnalyzedField(String field) {
+		if ("name".equals(field) || "description".equals(field)) {
+			return true;
+		}
+		ItemType itemType = typesHolder.getItemTypeForCode(field);
+		return (itemType != null && itemType.getType() == DataType.STRING)
+				|| (field.endsWith("~LABEL") && !field.endsWith("~ID~LABEL"));
+	}
+
+	/**
+	 * One dating of a UNITDATE item, as the interval it is. Several of them may
+	 * carry the same field name - a Lucene range field is multi-valued and
+	 * {@code newIntersectsQuery} matches when ANY of them overlaps, which is
+	 * exactly "one of this record's datings falls in the period".
+	 *
+	 * <p>An open bound reaches to the end of time in that direction: a dating
+	 * recorded as "from 1850" is not over.
+	 */
+	private static void addInterval(Document doc, String field, Map<?, ?> interval) {
+		Long from = boundMillis(interval.get("gte"), Long.MIN_VALUE);
+		Long to = boundMillis(interval.get("lte"), Long.MAX_VALUE);
+		if (from == null || to == null || from > to) {
+			// an unparseable or inverted dating is no interval; the ~L/~H bounds
+			// (and the fulltext years) keep whatever could be read of it
+			return;
+		}
+		doc.add(new LongRange(field, new long[] { from }, new long[] { to }));
+	}
+
+	/** A stored bound as epoch millis; {@code open} when the bound is absent. */
+	private static Long boundMillis(Object bound, long open) {
+		if (bound == null) {
+			return open;
+		}
+		try {
+			return toEpochMillis(LocalDateTime.parse(String.valueOf(bound)));
+		} catch (DateTimeParseException e) {
+			return null;
 		}
 	}
 

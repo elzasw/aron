@@ -17,11 +17,23 @@ spring:
 
 types-config: "./config/types.yaml"
 transformation-agent-url: "http://127.0.0.1:8088/ws/ApuTransformManager"
+# Pozadavky na odkazovane entity, ktere portal nema (AP_REF, ORIGINATOR_REF):
+# pozadavek, na ktery Transfagent neodpovi, se po retry-interval odesle znovu,
+# nejvyse max-attempts krat celkem; pak se entita uz nepozaduje.
+#transfagent:
+#  request:
+#    retry-interval: 24h
+#    max-attempts: 7
 
 files:
   storage: ./data/fileStorage
   transfer:
     path: ./data/fileTransfer
+  # Adresare, ze kterych se smi servirovat referencovane soubory digitalizatu
+  # (soubory predane odkazem na cestu na lokalnim/sdilenem disku misto prenosu
+  # dat). Jeden adresar nebo seznam oddeleny carkami; odkaz mimo tyto adresare
+  # se neserviruje. Nenastaveno = referencovane lokalni soubory se neserviruji.
+  #referenced-dirs: /opt/aron/sharedDaoFiles
 
 tile:
   folder: ./data/tiles
@@ -45,6 +57,23 @@ webResources:
   # oddelenych carkou - jmeno se hleda po sobe, plati prvni nalez; nasazeni si
   # tak muze drzet vlastni obrazky mimo adresar dodavany s balikem.
   resultLayout: ./config/resultLayout.yaml
+  # Formy citace zaznamu - volitelne. Bez tohoto klice portal citace nenabizi.
+  # Skripty, ktere citaci sestavuji, se hledaji vedle uvedeneho souboru;
+  # prekladatelne nazvy forem patri do citation_localization.yaml vedle nej.
+  citation: ./config/citation.yaml
+  # Objednavky archivalii - volitelne. Bez tohoto klice portal objednavky
+  # nenabizi. Soubor rika, ktere zaznamy lze objednat a kterym skriptem se
+  # sestavi polozka objednavky; objednavku sama prijima objednavkova sluzba,
+  # ktera musi byt zverejnena vedle portalu na adrese /api/orders. Nasazeni
+  # bez objednavkove sluzby klic zakomentuje - jinak by ctenar kosik naplnil
+  # a kazde odeslani objednavky by selhalo.
+  order: ./config/order.yaml
+  # Atribuce digitalizatu - volitelne: venovani (stala podekovaci veta) a
+  # licencni vety parovane podle licencniho kodu digitalizatu (kod 'default'
+  # je zachytny). Texty se pisi jako veta s {odkazy} nad mapou odkazu, stejne
+  # jako paticka uvodni strany; pripadny obrazek licence je soubor z images.
+  # Bez tohoto klice se u digitalizatu zadna atribuce nezobrazuje.
+  #daoFooter: ./config/daoFooter.yaml
   images: ./config/images
 
 # Zobrazovat v paticce verzi bezici aplikace. Vypnuto: ctenar portalu s ni nic
@@ -53,6 +82,16 @@ webResources:
 # takze zamlceni znamena neposilat ji, ne posilat a nezobrazovat.
 #system:
 #  expose-version: true
+
+# Posilat klientovi i duvod chyby. Vypnuto: telo chybove odpovedi nese jen stav
+# (napr. 422) a duvod zustava v logu serveru. Zapnuta volba prida do odpovedi klic
+# message - u chyb, ktere portal hlasi zamerne ("No such APU.", proc nelze vytvorit
+# citaci) je to presne to, co hledajici potrebuje; u neocekavane chyby (stav 500)
+# je to ale text vyjimky, tedy kus vnitrni struktury aplikace. Proto se hodi na
+# testovaci server, ne na verejny portal - tam se duvod cte z logu.
+#server:
+#  error:
+#    include-message: always
 
 # Cil polozky HELP v nabidce portalu. Klic je povinny (cte ho stare API);
 # nasazeni sem patri vlastni stranku napovedy.
@@ -72,8 +111,21 @@ help-url: https://example.org/aron/help
 # port neobsluhuje nic jineho. Volitelna adresa omezi naslouchani na jedno
 # rozhrani (vnitrni sit).
 #soap:
-#  port: 8081
+#  port: 9081
 #  address: 10.0.0.5
+
+# Monitoring (Spring Boot Actuator: /actuator/health a /actuator/prometheus)
+# bezi na vlastnim portu, dostupnem jen z tohoto serveru (127.0.0.1) - na
+# portu portalu neni. Bez nastaveni se pouzije prvni volny port za
+# server.port (server.port + 1 az + 10; pri vychozim 8080 tedy 8081),
+# soap.port se preskoci. Pevny port nastavte, kdyz na nej miri monitorovaci
+# nastroj nebo skripty nasazeni a server.port neni vychozi; -1 monitoring
+# vypne. Endpointy nevyzaduji prihlaseni: adresu menite jen se zabezpecenim
+# portu jinymi prostredky.
+#management:
+#  server:
+#    port: 8081
+#    address: 127.0.0.1
 
 # ---------------------------------------------------------------------------
 # Vyhledavani
@@ -118,10 +170,3 @@ search:
   # konfigurace, takze zadny prepinac neni potreba. OFF je vypne cele
   # (vysledky se zobrazi nazvem a popisem) a usetri dotaz do databaze.
   #structured-results: AUTO
-
-# Pri engine: lucene neni Elasticsearch pripojen a jeho health indikator by
-# hlasil DOWN - actuator (/actuator/health) se tedy na ES nesmi ptat.
-#management:
-#  health:
-#    elasticsearch:
-#      enabled: false

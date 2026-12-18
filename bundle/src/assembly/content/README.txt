@@ -1,7 +1,7 @@
-ARON 2 - Archiv online
-======================
+ARON - Archiv online
+====================
 
-Binary distribution of the ARON 2 public portal for a standalone installation.
+Binary distribution of the ARON public portal for a standalone installation.
 The portal presents archival records; data is delivered into it by the separate
 Transfagent application.
 
@@ -17,9 +17,14 @@ Contents of this bundle
                         searchConfig.yaml         search facets
                         pageTemplate.yaml         portal name, menu, footer
                         resultLayout.yaml         structured search results
-                        news.yaml, favoriteQueries.yaml
-                        images/results/           record and field icons
+                        citation.yaml             citation forms (+ citation.groovy)
+                        order.yaml                orders (+ order-item-info.groovy)
+                        *_localization.yaml       translations of configured texts
+                        news.yaml, favoriteQueries.yaml   old interface only
+                        images/                   record icons, home-page pictures
                         logo.svg, topImage.png    PLACEHOLDER branding
+  csc-metrics.json      the monitoring metrics with their meaning and default
+                        thresholds, read by the Lightcomp deployment scripts
   README.txt            this file
   LICENSE               license terms
 
@@ -30,22 +35,29 @@ at example.org. The display model and the facets match the Czech national
 description standard and can usually stay as they are - but they must match what
 the source system actually delivers, so review them against your data.
 
-The administrator documentation is not part of this bundle; it is published
-separately alongside the release.
+The administrator documentation is not part of this bundle. It is published at
+https://docs.lightcomp.cz/aron/<version line>/ - for a 2.0.x release that is
+https://docs.lightcomp.cz/aron/2.0/ - with the release notes of every build and
+the upgrade procedure.
 
 
 Requirements
 ------------
 
   * JDK 21 or newer
-  * PostgreSQL
-  * Elasticsearch - optional. The portal ships two interchangeable search
+  * PostgreSQL 15 or newer
+  * Elasticsearch 8.19 or 9.x (9.x for a new installation) - optional.
+    The portal ships two interchangeable search
     engines behind one interface (search.engine). "elasticsearch" is the
     production engine; "lucene" is embedded and needs no external service, at
     the price of a reduced legacy search API. Switching is a configuration
     change, not a different build.
 
 The index needs no Elasticsearch plugins - it uses built-in analyzers only.
+
+The minimum versions are the oldest ones their vendors still support when the
+release is made; a later release raises them as versions reach their end of
+life (administrator documentation, Installation - Supported versions).
 
 
 Installation
@@ -95,9 +107,11 @@ Installation
    it from the installation directory - or pass the location explicitly with
    --spring.config.location.
 
-6) Check that it is running:
+6) Check that it is running - on the server itself, because the monitoring
+   endpoints listen only there, on the first free port after the portal's
+   (8081 with the default 8080; the port in use is logged at start):
 
-     http://localhost:8080/actuator/health
+     http://127.0.0.1:8081/actuator/health/readiness
 
    Then configure automatic startup as a service (systemd on Linux, a Windows
    service). The jar is an ordinary Spring Boot application; the upstream
@@ -122,6 +136,9 @@ an internal network interface.
 Upgrading
 ---------
 
-Replace aron.jar and restart. Configuration and data are kept outside the jar,
-the database schema is upgraded on startup, and the search index is rebuilt
-automatically when the indexed-field configuration changed.
+Read the release notes of the new version first: the changelog marks the
+changes that need an administrator's step (a configuration key, a rebuilt
+search index, an upgrade action). Back up the database, then replace aron.jar
+and restart. Configuration and data are kept outside the jar, the database
+schema is upgraded on startup, and the search index is rebuilt automatically
+when the indexed-field configuration changed.

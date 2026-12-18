@@ -1,0 +1,36 @@
+# Objednavky archivalii. Bez tohoto souboru (resp. bez klice
+# webResources.order) portal objednavky nenabizi vubec.
+#
+# Portal objednavku sam neprijima: ctenar si zaznamy sklada do kosiku
+# v prohlizeci a objednavku odesila objednavkove sluzbe, ktera musi byt
+# zverejnena vedle portalu na adrese <adresa portalu>/api/orders (pravidlo
+# reverzni proxy). Zde se nastavuje jen to, co o objednavce vi portal:
+#
+#   script    - skript, ktery pro zaznam sestavi polozku objednavky (cislo
+#               NAD, identifikatory, ukladaci jednotku, archiv, pripadne
+#               badatelnu); hleda se vedle tohoto souboru
+#   apuTypes  - typy zaznamu, ktere lze objednat
+#   itemTypes - volitelne: objednat lze jen zaznam, ktery nese aspon jeden
+#               z uvedenych prvku popisu (kody jako v types.yaml)
+#   rules     - volitelne: pravidla, z nichz musi zaznam splnit aspon jedno.
+#               Pravidlo je splneno, kdyz zaznam nese vsechny prvky popisu
+#               z "exists" a zadny z "notExists" (staci uvest jeden z klicu).
+#               Kazdy kod z itemTypes plati jako dalsi samostatne pravidlo.
+#               Pocitaji se i prvky, ktere se na strance zaznamu nezobrazuji.
+#   commitUrl - volitelne: adresa, na ktere ctenar odeslanou objednavku
+#               dokonci (jina aplikace). Po prijeti objednavky ji portal
+#               otevre v nove zalozce a pripoji k ni cislo objednavky, ktere
+#               vratila objednavkova sluzba (zakodovane pro URL) - adresa
+#               tedy konci tak, jak cil potrebuje ("/" nebo "?order=").
+#               Musi byt absolutni adresa http(s). Formular objednavky se
+#               pak nepta na jmeno, e-mail ani telefon - ctenar je zada
+#               v teto aplikaci.
+#
+# Bez itemTypes i rules lze objednat kazdy zaznam uvedenych typu.
+script: order-item-info.groovy
+apuTypes: [ARCH_DESC]
+#itemTypes: [STORAGE]
+#rules:
+#  - exists: [STORAGE]
+#    notExists: [DIGITAL]
+#commitUrl: https://objednavky.example.org/dokonceni?order=

@@ -13,10 +13,19 @@
 # - FULLTEXT - jednoduchý filter na textovou hodnotu
 # - ENUM - výběr z 0..n výčtových hodnot, funguje jako OR
 # - MULTI_REF - odkaz na více archivních entit, výběr pomocí našeptávače, funguje jako OR
-# - UNITDATE - datace, výběr z připravených intervalů nebo ruční zadání
+# - UNITDATE - datace, ruční zadání rozmezí nebo posuvník
 # - MULTI_REF_EXT - odkaz na více archivních entit, výběr pomocí našeptávače, funguje jako OR, 
 #   kombinace s podřízenými podmínkami, musí platit ve stejném partu
 #   Obsluhuje pouze staré API, nový portál tuto fazetu nezobrazuje.
+#
+# Výchozí řazení výsledků, když čtenář nezadá hledaný text (s textem se vždy
+# řadí podle relevance). Klíčem je typ APU, hodnotou NAME, NAME_DESC, DATE_ASC
+# nebo DATE_DESC. Klíč DEFAULT platí pro obecné vyhledávání a pro typy, které
+# tu nejsou; bez něj se řadí podle datace vzestupně, záznamy bez datace na
+# konci. Čtenář si může řazení kdykoli změnit.
+#defaultSort:
+#  DEFAULT: DATE_ASC
+#  ENTITY: NAME
 #
 facets:
   # Nazev AS
@@ -130,8 +139,6 @@ facets:
     tooltips:
       - value: technický výkres
         tooltip: technické výkresy staveb a výrobků
-      - value: pohlednice
-        tooltip: pohlednice vzniklé tiskovou technikou
       - value: pohlednice
         tooltip: pohlednice vzniklé tiskovou technikou
       - value: kinematografický záznam

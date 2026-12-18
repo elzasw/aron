@@ -1,74 +1,120 @@
-import { makeStyles, tokens } from "@fluentui/react-components";
-import { Fragment } from "react";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { type CSSProperties, Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { ResultField, ResultValue, StructuredResult } from "../api/generated";
+import { STACK_MAX_WIDTH } from "../layout/breakpoints";
 import { PRIMARY_MAIN } from "../layout/palette";
 import type { ResultLayoutLookup } from "./useResultLayout";
 
 type Styles = ReturnType<typeof useStyles>;
 
+const NARROW = `@media (max-width: ${STACK_MAX_WIDTH}px)`;
+/** Where the card's text begins, clear of the icon; set on the card, as the icon's size is the deployment's. */
+const TEXT_INSET = "--result-text-inset";
+const INSET = `var(${TEXT_INSET}, ${tokens.spacingHorizontalL})`;
+
 const useStyles = makeStyles({
-  // the tile the record icon sits on: the primary color one shade lighter than
-  // the header, the card's full height, and it ends halfway across the icon -
-  // the icon's right half is on the card itself (the original portal's results
-  // list). Its width therefore follows the icon size, which the callers set.
-  icon: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "flex-start",
-    backgroundColor: PRIMARY_MAIN,
-    padding: `${tokens.spacingVerticalM} 0 ${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
-  },
-  // everything beside the strip. This is the part that wraps: on a card too
-  // narrow for both, the thumbnail stacks under the text instead of squeezing it.
-  content: {
-    display: "flex",
-    flexWrap: "wrap",
+  // Two rows and two columns: the bar with the record's name, the fields under
+  // it, and at the right the thumbnail across both rows. The second row takes
+  // what the thumbnail needs, so the bar stays as tall as the name.
+  root: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) auto",
+    gridTemplateRows: "auto 1fr",
     flexGrow: 1,
-    flexBasis: 0,
-    minWidth: "0",
+    minWidth: 0,
+    [NARROW]: {
+      gridTemplateColumns: "minmax(0, 1fr)",
+      gridTemplateRows: "auto auto auto",
+    },
+  },
+  // the bar across the card's top: the primary color one shade lighter than
+  // the header. An element of its own under the name's cell, so it runs the
+  // card's whole width while the name stops short of the thumbnail.
+  bar: {
+    gridArea: "1 / 1 / 2 / -1",
+    backgroundColor: PRIMARY_MAIN,
+  },
+  head: {
+    gridArea: "1 / 1",
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    minWidth: 0,
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL} ${tokens.spacingVerticalS} ${INSET}`,
+  },
+  // the record's icon, half on the bar and half on the card under it; its
+  // size, and with it how far it hangs down, is the deployment's
+  icon: {
+    position: "absolute",
+    left: tokens.spacingHorizontalL,
+    zIndex: 1,
   },
   body: {
+    gridArea: "2 / 1",
     display: "flex",
     flexDirection: "column",
     gap: tokens.spacingVerticalXXS,
-    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
-    flexGrow: 1,
-    // basis 0, or a long heading would ask for its whole single-line width and
-    // wrap out of the row. The min-width is where the thumbnail stacks instead
-    // of squeezing the text, capped at the card so nothing narrower is clipped.
-    flexBasis: 0,
-    minWidth: "min(16rem, 100%)",
+    minWidth: 0,
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL} ${tokens.spacingVerticalM} ${INSET}`,
+    // a phone cannot spare the strip under the icon: only the first row, level
+    // with the half of the icon that hangs down, keeps clear of it, and the
+    // rows after it begin at the card's edge
+    [NARROW]: {
+      paddingLeft: tokens.spacingHorizontalL,
+      "> :first-child": {
+        paddingLeft: `calc(${INSET} - ${tokens.spacingHorizontalL})`,
+      },
+    },
   },
   heading: {
     margin: "0",
+    minWidth: 0,
     fontSize: tokens.fontSizeBase400,
     fontWeight: tokens.fontWeightSemibold,
+    overflowWrap: "anywhere",
   },
+  // on the bar, so in its ink
   headingLink: {
-    color: tokens.colorBrandForegroundLink,
+    color: "#ffffff",
     textDecorationLine: "none",
-    ":hover": {
-      textDecorationLine: "underline",
-    },
   },
   row: {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalXXS,
+    rowGap: tokens.spacingVerticalXXS,
+    // on a phone a row's fields stand one under another, as the rows themselves
+    // do: beside each other they wrap wherever the narrow card cuts them
+    [NARROW]: {
+      flexDirection: "column",
+      flexWrap: "nowrap",
+      alignItems: "flex-start",
+    },
     fontSize: tokens.fontSizeBase300,
     color: tokens.colorNeutralForeground2,
   },
+  // one line a field: the icon stays with the start of its text, and a text
+  // longer than the card is cut short (the whole of it is the field's title)
   field: {
-    display: "inline-flex",
+    display: "flex",
     alignItems: "center",
     columnGap: tokens.spacingHorizontalXXS,
+    maxWidth: "100%",
+    minWidth: 0,
   },
   fieldIcon: {
+    flexShrink: 0,
     height: "1.2em",
     width: "auto",
+  },
+  fieldText: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
   // deployment text that belongs to the values, e.g. "Inv. č.: "
   prefix: {
@@ -78,6 +124,12 @@ const useStyles = makeStyles({
     whiteSpace: "pre",
     color: tokens.colorNeutralForeground4,
   },
+  // between a row's fields; nothing to separate once they are stacked
+  fieldSeparator: {
+    [NARROW]: {
+      display: "none",
+    },
+  },
   valueLink: {
     color: "currentcolor",
     textDecorationLine: "underline",
@@ -85,16 +137,29 @@ const useStyles = makeStyles({
       color: tokens.colorBrandForegroundLink,
     },
   },
+  // at the right across both rows, beginning on the bar and reaching down past it
   thumbnail: {
-    flexShrink: 0,
+    gridArea: "1 / 2 / 3 / 3",
+    alignSelf: "start",
+    zIndex: 1,
     display: "flex",
-    alignItems: "flex-start",
-    padding: tokens.spacingVerticalM,
+    margin: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM} ${tokens.spacingVerticalM} 0`,
+    // a phone has no room for it beside the text: it goes under the fields, in
+    // line with them, and the name and the fields keep the card's whole width
+    [NARROW]: {
+      gridArea: "3 / 1",
+      margin: `0 ${tokens.spacingHorizontalL} ${tokens.spacingVerticalM}`,
+    },
   },
+  // an edge of the card's own colour, which parts the picture from the bar
   thumbnailImage: {
+    display: "block",
     maxHeight: "120px",
     maxWidth: "192px",
     borderRadius: tokens.borderRadiusMedium,
+    border: `${tokens.strokeWidthThick} solid ${tokens.colorNeutralBackground1}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    boxShadow: tokens.shadow4,
   },
   /** Text carried for assistive technology only (the field's own name). */
   srOnly: {
@@ -143,74 +208,85 @@ export default function StructuredResultCard({
     .find((field) => field.code === headingCode);
   const headingText = headingField ? plainText(headingField) : "";
 
+  // the name and the fields begin at one edge, clear of the icon where there is one
+  const textInset = icon
+    ? `calc(${tokens.spacingHorizontalL} + ${icon.size}px + ${tokens.spacingHorizontalM})`
+    : undefined;
+
   return (
-    <>
-      {icon && (
-        // the tile keeps the icon's left half; the negative margin lets the
-        // other half overhang it, and the tile's own margin leaves room for it
-        <div className={styles.icon} style={{ marginRight: icon.size / 2 }}>
-          {/* the heading names the card; a record-shape icon adds no information a
-              reader could act on */}
+    <div className={styles.root} style={{ [TEXT_INSET]: textInset } as CSSProperties}>
+      <div className={styles.bar} />
+      <div className={styles.head}>
+        {icon && (
+          // the heading names the card; a record-shape icon adds no information a
+          // reader could act on
           <img
             src={icon.url}
             alt=""
             width={icon.size}
-            style={{ marginRight: -icon.size / 2 }}
+            className={styles.icon}
+            style={{ bottom: -icon.size / 2 }}
           />
+        )}
+        <h3 className={styles.heading}>
+          <Link to={`/apu/${uuid}`} className={styles.headingLink}>
+            {headingText || name}
+          </Link>
+        </h3>
+      </div>
+      {/* at least as tall as the half of the icon that hangs into it */}
+      <div
+        className={styles.body}
+        style={{ minHeight: icon ? icon.size / 2 : undefined }}
+      >
+        {structured.rows.map((row, rowIndex) => {
+          // the heading is rendered above; its row keeps the remaining fields
+          const fields = row.fields.filter((field) => field !== headingField);
+          if (fields.length === 0) {
+            return null;
+          }
+          return (
+            <div key={rowIndex} className={styles.row}>
+              {fields.map((field, fieldIndex) => (
+                <Fragment key={`${field.code}-${fieldIndex}`}>
+                  {fieldIndex > 0 && (
+                    <span
+                      className={mergeClasses(styles.separator, styles.fieldSeparator)}
+                      aria-hidden="true"
+                    >
+                      {layout.fieldSeparator}
+                    </span>
+                  )}
+                  <Field field={field} layout={layout} styles={styles} />
+                </Fragment>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {structured.thumbnailUrl && (
+        <div className={styles.thumbnail}>
+          {/* the link carries the name, so the image adds no duplicate text; the
+              target is the source system's own when it gave one, else the
+              record opened at its scan (the record alone where it has none) */}
+          {structured.thumbnailLinkUrl ? (
+            <a
+              href={structured.thumbnailLinkUrl}
+              aria-label={t("search.thumbnailLink", { name: headingText || name })}
+            >
+              <img src={structured.thumbnailUrl} alt="" className={styles.thumbnailImage} />
+            </a>
+          ) : (
+            <Link
+              to={`/apu/${uuid}/scan`}
+              aria-label={t("search.thumbnailLink", { name: headingText || name })}
+            >
+              <img src={structured.thumbnailUrl} alt="" className={styles.thumbnailImage} />
+            </Link>
+          )}
         </div>
       )}
-      <div className={styles.content}>
-        <div className={styles.body}>
-          <h3 className={styles.heading}>
-            <Link to={`/apu/${uuid}`} className={styles.headingLink}>
-              {headingText || name}
-            </Link>
-          </h3>
-          {structured.rows.map((row, rowIndex) => {
-            // the heading is rendered above; its row keeps the remaining fields
-            const fields = row.fields.filter((field) => field !== headingField);
-            if (fields.length === 0) {
-              return null;
-            }
-            return (
-              <div key={rowIndex} className={styles.row}>
-                {fields.map((field, fieldIndex) => (
-                  <Fragment key={`${field.code}-${fieldIndex}`}>
-                    {fieldIndex > 0 && (
-                      <span className={styles.separator} aria-hidden="true">
-                        {layout.fieldSeparator}
-                      </span>
-                    )}
-                    <Field field={field} layout={layout} styles={styles} />
-                  </Fragment>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-        {structured.thumbnailUrl && (
-          <div className={styles.thumbnail}>
-            {/* the link carries the name, so the image adds no duplicate text; the
-                target is the source system's own when it gave one, else the record */}
-            {structured.thumbnailLinkUrl ? (
-              <a
-                href={structured.thumbnailLinkUrl}
-                aria-label={t("search.thumbnailLink", { name: headingText || name })}
-              >
-                <img src={structured.thumbnailUrl} alt="" className={styles.thumbnailImage} />
-              </a>
-            ) : (
-              <Link
-                to={`/apu/${uuid}`}
-                aria-label={t("search.thumbnailLink", { name: headingText || name })}
-              >
-                <img src={structured.thumbnailUrl} alt="" className={styles.thumbnailImage} />
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -236,23 +312,28 @@ function Field({
       }}
     >
       {style?.iconUrl && <img src={style.iconUrl} alt="" className={styles.fieldIcon} />}
-      {style?.prefix ? (
-        <span className={styles.prefix}>{style.prefix}</span>
-      ) : (
-        // a field code means nothing on its own, so a reader who cannot see the
-        // layout gets the field's configured name instead
-        style?.label && <span className={styles.srOnly}>{style.label}: </span>
-      )}
-      {field.values.map((value, index) => (
-        <Fragment key={index}>
-          {index > 0 && (
-            <span className={styles.separator} aria-hidden="true">
-              {separator}
-            </span>
-          )}
-          <Value value={value} styles={styles} />
-        </Fragment>
-      ))}
+      <span
+        className={styles.fieldText}
+        title={`${style?.prefix ?? ""}${field.values.map((value) => value.text).join(separator)}`}
+      >
+        {style?.prefix ? (
+          <span className={styles.prefix}>{style.prefix}</span>
+        ) : (
+          // a field code means nothing on its own, so a reader who cannot see the
+          // layout gets the field's configured name instead
+          style?.label && <span className={styles.srOnly}>{style.label}: </span>
+        )}
+        {field.values.map((value, index) => (
+          <Fragment key={index}>
+            {index > 0 && (
+              <span className={styles.separator} aria-hidden="true">
+                {separator}
+              </span>
+            )}
+            <Value value={value} styles={styles} />
+          </Fragment>
+        ))}
+      </span>
     </span>
   );
 }
