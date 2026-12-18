@@ -32,8 +32,8 @@ and `api/`.
 
 ## Next steps
 
-Steps 1–2 stay within the current version lines, carry little risk, and also
-suit a 2.0.x release branch. Every step a deployment can notice adds its
+Step 1 stays within the current version lines, carries little risk, and also
+suits a 2.0.x release branch. Every step a deployment can notice adds its
 changelog entry in the same commit (CLAUDE.md, "Documentation").
 
 ### 1. Confirm a delivery from Transfagent on CXF 4.1
@@ -48,16 +48,25 @@ A test that uploads through `/cxf/ft` with file-transfer's own client would
 cover this path permanently: the suite's server listens on a real port, and
 the client needs nothing beyond ARON's classpath.
 
-### 2. Move with the build images
+### 2. Maven 3.10
 
 The CI images (`docker-images`: `jdk25-nodejs26`, `jdk25-es9`) carry Maven
-3.9.16 and, in `jdk25-es9`, Elasticsearch 9.5.1; the `es-it` job runs that
-installation (`-Des.home`). The repository follows them, so these move only
-after the images do, in the same pair of changes:
+3.9.16 and the wrapper's `distributionUrl` follows them. 3.9 is still
+maintained, so this step has no deadline. 3.10.3 is not a patch bump:
 
-- Maven 3.9.16 → 3.10.3: the wrapper's `distributionUrl`.
-- Elasticsearch 9.5.1 → 9.6.0: `es.version` in the `es-it` profile, which
-  provisions a local run.
+- the test and plugin classpath is ordered breadth-first, which can change
+  which version of a dependency wins;
+- stricter POM validation turns several warnings into errors;
+- the super POM no longer manages plugin versions or carries
+  `release-profile`;
+- `settings.xml` credentials go only to a repository or mirror whose id
+  matches exactly: check the CI settings (`MVN_RELEASE_SETTINGS` and the
+  images' `settings-docker.xml`).
+
+Try ARON on 3.10.3 through the wrapper first. `jdk25-nodejs26:latest` is
+shared with Elza (`elza-build`, `elza-ai-provider`) and csc, so the image
+moves when they build on 3.10 too, or ARON goes first on an image tagged
+separately. `jdk25-es9` keeps the same Maven as `jdk25-nodejs26`.
 
 ### 3. Frontend majors
 

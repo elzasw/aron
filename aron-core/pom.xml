@@ -367,7 +367,7 @@
 								</goals>
 								<configuration>
 									<target xmlns:unless="ant:unless">
-										<property name="es.version" value="9.5.1"/>
+										<property name="es.version" value="9.6.0"/>
 										<property name="es.cache" value="${user.home}/.m2/es-cache"/>
 										<property name="es.home" value="${project.build.directory}/elasticsearch-it"/>
 										<!-- A pre-installed distribution (the CI image) is used as it is:
